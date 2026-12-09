@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, like, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, like, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import { db, type Executor } from './db';
@@ -14,6 +14,7 @@ import {
 } from './leadgen-ownership';
 import {
   campaignResults,
+  canMoveToBoard,
   canRaiseRequirement,
   conversionError,
   dueFollowUps,
@@ -85,11 +86,26 @@ async function requireMember(tx: Executor, userId: number, role: Role, label: st
   if (!u || !u.active || u.role !== role) throw new LeadgenError(`${label} must be an active ${role} account`);
 }
 
-async function requireCampaign(tx: Executor, campaignId: number | null) {
+/**
+ * A campaign that exists and is live. `unchangedFrom` is the campaign a row
+ * already belongs to: keeping it is always allowed, so editing a prospect of a
+ * deactivated campaign does not fail on a field the user never touched.
+ */
+async function requireCampaign(tx: Executor, campaignId: number | null, unchangedFrom?: number | null) {
   if (campaignId === null) return;
-  const c = await tx.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.id, campaignId)).get();
+  const c = await tx
+    .select({ id: campaigns.id, deactivatedAt: campaigns.deactivatedAt })
+    .from(campaigns)
+    .where(eq(campaigns.id, campaignId))
+    .get();
   if (!c) throw new LeadgenError('Selected campaign no longer exists');
+  if (c.deactivatedAt && campaignId !== unchangedFrom) throw new LeadgenError('Selected campaign is deactivated');
 }
+
+/** M75: a deactivated row is read-only until it is reactivated. */
+const assertLive = (row: { deactivatedAt: string | null }, what: string) => {
+  if (row.deactivatedAt) throw new LeadgenError(`This ${what} is deactivated`, 409);
+};
 
 /**
  * The owner a new prospect, campaign or lead gets. A Leadgen member always
@@ -161,6 +177,8 @@ export type ProspectFilters = {
   temperature?: string;
   ownerUserId?: number;
   campaignId?: number;
+  /** M75: deactivated prospects are hidden unless asked for. */
+  includeDeactivated?: boolean;
 };
 
 export async function listProspects(v: Viewer, f: ProspectFilters = {}) {
@@ -170,6 +188,7 @@ export async function listProspects(v: Viewer, f: ProspectFilters = {}) {
   if (f.temperature) where.push(eq(prospects.temperature, f.temperature as 'cold'));
   if (f.ownerUserId) where.push(eq(prospects.ownerUserId, f.ownerUserId));
   if (f.campaignId) where.push(eq(prospects.campaignId, f.campaignId));
+  if (!f.includeDeactivated) where.push(isNull(prospects.deactivatedAt));
 
   return db
     .select({
@@ -185,6 +204,7 @@ export async function listProspects(v: Viewer, f: ProspectFilters = {}) {
       industry: prospects.industry,
       location: prospects.location,
       convertedClientId: prospects.convertedClientId,
+      deactivatedAt: prospects.deactivatedAt,
       primaryContact: sql<string | null>`(select c.name from prospect_contacts c where c.prospect_id = ${prospects.id} order by c.is_primary desc, c.id limit 1)`,
       lastActivity: sql<string | null>`(select max(a.activity_date) from activities a where a.prospect_id = ${prospects.id})`,
       nextFollowUp: sql<string | null>`(select a.next_follow_up from activities a where a.prospect_id = ${prospects.id} order by a.activity_date desc, a.id desc limit 1)`,
@@ -309,6 +329,7 @@ export async function updateProspect(v: Viewer, id: number, data: ProspectInput)
   const access = await prospectAccessFor(v, p.ownerUserId);
   if (!access.read) throw notFound('Prospect');
   if (!access.edit) throw forbidden('You cannot edit this prospect');
+  assertLive(p, 'prospect');
 
   // A converted prospect keeps its stage whatever the form sends; the lead
   // carries the story on from there.
@@ -319,7 +340,7 @@ export async function updateProspect(v: Viewer, id: number, data: ProspectInput)
     await guardDuplicates(data.companyName, data.confirmDuplicate, { kind: 'prospect', id });
   }
   const ownerUserId = await ownerOnEdit(v, p.ownerUserId, data.ownerUserId);
-  await requireCampaign(db, data.campaignId);
+  await requireCampaign(db, data.campaignId, p.campaignId);
 
   return db.transaction(async (tx) => {
     const row = await tx
@@ -366,6 +387,7 @@ async function editableProspect(v: Viewer, id: number) {
   const access = await prospectAccessFor(v, p.ownerUserId);
   if (!access.read) throw notFound('Prospect');
   if (!access.edit) throw forbidden('You cannot edit this prospect');
+  assertLive(p, 'prospect');
   return p;
 }
 
@@ -464,7 +486,7 @@ async function resultsByCampaign(campaignIds: number[]): Promise<Map<number, Cam
   const ps = await db
     .select({ id: prospects.id, campaignId: prospects.campaignId })
     .from(prospects)
-    .where(inArray(prospects.campaignId, campaignIds))
+    .where(and(inArray(prospects.campaignId, campaignIds), isNull(prospects.deactivatedAt)))
     .all();
   const ids = ps.map((p) => p.id);
   const [acts, leadRows] = ids.length
@@ -484,7 +506,7 @@ async function resultsByCampaign(campaignIds: number[]): Promise<Map<number, Cam
   return out;
 }
 
-export async function listCampaigns() {
+export async function listCampaigns(opts: { includeDeactivated?: boolean } = {}) {
   const rows = await db
     .select({
       id: campaigns.id,
@@ -496,9 +518,11 @@ export async function listCampaigns() {
       status: campaigns.status,
       ownerUserId: campaigns.ownerUserId,
       ownerName: owner.name,
+      deactivatedAt: campaigns.deactivatedAt,
     })
     .from(campaigns)
     .leftJoin(owner, eq(campaigns.ownerUserId, owner.id))
+    .where(opts.includeDeactivated ? undefined : isNull(campaigns.deactivatedAt))
     .orderBy(desc(campaigns.id))
     .all();
   const results = await resultsByCampaign(rows.map((r) => r.id));
@@ -509,7 +533,12 @@ export type CampaignListRow = Awaited<ReturnType<typeof listCampaigns>>[number];
 
 /** Campaign names for pickers. */
 export async function campaignOptions() {
-  return db.select({ id: campaigns.id, name: campaigns.name, status: campaigns.status }).from(campaigns).orderBy(desc(campaigns.id)).all();
+  return db
+    .select({ id: campaigns.id, name: campaigns.name, status: campaigns.status })
+    .from(campaigns)
+    .where(isNull(campaigns.deactivatedAt))
+    .orderBy(desc(campaigns.id))
+    .all();
 }
 
 export async function getCampaignDetail(v: Viewer, id: number) {
@@ -541,6 +570,7 @@ export async function updateCampaign(v: Viewer, id: number, data: CampaignInput)
   if (!c) throw notFound('Campaign');
   const access = await campaignAccessFor(v, c.ownerUserId);
   if (!access.edit) throw forbidden('You cannot edit this campaign');
+  assertLive(c, 'campaign');
   const ownerUserId = await ownerOnEdit(v, c.ownerUserId, data.ownerUserId);
   return db
     .update(campaigns)
@@ -629,12 +659,12 @@ export async function followUpsDue(v: Viewer) {
     db
       .select({ id: prospects.id, name: prospects.companyName })
       .from(prospects)
-      .where(and(await prospectScope(v), notInArray(prospects.stage, ['converted', 'dead'])))
+      .where(and(await prospectScope(v), isNull(prospects.deactivatedAt), notInArray(prospects.stage, ['converted', 'dead'])))
       .all(),
     db
       .select({ id: leads.id, name: leads.companyName, title: leads.title })
       .from(leads)
-      .where(and(await leadScope(v), inArray(leads.status, ['open', 'handed_off', 'requirement_raised'])))
+      .where(and(await leadScope(v), isNull(leads.deactivatedAt), inArray(leads.status, ['open', 'handed_off', 'requirement_raised'])))
       .all(),
   ]);
   const pIds = ps.map((p) => p.id);
@@ -671,15 +701,19 @@ export type FollowUpRow = Awaited<ReturnType<typeof followUpsDue>>[number];
 
 /* ── Leads ─────────────────────────────────────────────────── */
 
-async function loadLead(id: number, tx: Executor = db) {
+export async function loadLead(id: number, tx: Executor = db) {
   return tx.select().from(leads).where(eq(leads.id, id)).get();
 }
 
-export async function listLeads(v: Viewer, f: { status?: string; q?: string; salesOwnerUserId?: number } = {}) {
+export async function listLeads(
+  v: Viewer,
+  f: { status?: string; q?: string; salesOwnerUserId?: number; includeDeactivated?: boolean } = {},
+) {
   const where: (SQL | undefined)[] = [await leadScope(v)];
   if (f.status) where.push(eq(leads.status, f.status as LeadStatus));
   if (f.q) where.push(or(like(leads.companyName, `%${f.q}%`), like(leads.title, `%${f.q}%`)));
   if (f.salesOwnerUserId) where.push(eq(leads.salesOwnerUserId, f.salesOwnerUserId));
+  if (!f.includeDeactivated) where.push(isNull(leads.deactivatedAt));
   return db
     .select({
       id: leads.id,
@@ -699,6 +733,7 @@ export async function listLeads(v: Viewer, f: { status?: string; q?: string; sal
       salesOwnerName: salesOwner.name,
       suggestedSalesName: suggested.name,
       handedOffAt: leads.handedOffAt,
+      deactivatedAt: leads.deactivatedAt,
       requirementCount: sql<number>`(select count(*) from opportunities o where o.lead_id = ${leads.id})`,
       createdAt: leads.createdAt,
     })
@@ -743,6 +778,10 @@ export async function getLeadDetail(v: Viewer, id: number) {
     canRaise,
     canAssign,
     canHandOff: access.edit && lead.status === 'open' && (v.role === 'admin' || v.role === 'leadgen'),
+    // M74: the qualification form and the move to the pipeline board.
+    canQualify: access.edit && !lead.deactivatedAt && (lead.status === 'open' || lead.status === 'handed_off'),
+    canMove:
+      (v.role === 'admin' || v.role === 'leadgen') && access.edit && !lead.deactivatedAt && canMoveToBoard(lead.status),
   };
 }
 
@@ -766,7 +805,7 @@ export async function createLeadOnClient(v: Viewer, data: LeadCreateInput) {
     .get();
 }
 
-async function readableLead(v: Viewer, id: number) {
+export async function readableLead(v: Viewer, id: number) {
   const lead = await loadLead(id);
   if (!lead) throw notFound('Lead');
   const access = await leadAccessFor(v, lead);
@@ -777,6 +816,7 @@ async function readableLead(v: Viewer, id: number) {
 export async function updateLead(v: Viewer, id: number, data: LeadUpdateInput) {
   const { lead, access } = await readableLead(v, id);
   if (!access.edit) throw forbidden('You cannot edit this lead');
+  assertLive(lead, 'lead');
   const { status: requested, closedReason, ...fields } = data;
   const status = requested ?? lead.status;
   const moveError = leadMoveError(lead.status, status, closedReason);
@@ -804,6 +844,7 @@ export async function updateLead(v: Viewer, id: number, data: LeadUpdateInput) {
 export async function handOffLead(v: Viewer, id: number, data: z.output<typeof leadHandoffSchema>) {
   const { lead, access } = await readableLead(v, id);
   if (!access.edit || (v.role !== 'leadgen' && v.role !== 'admin')) throw forbidden('You cannot hand off this lead');
+  assertLive(lead, 'lead');
   const moveError = leadMoveError(lead.status, 'handed_off');
   if (moveError || lead.status === 'handed_off') throw new LeadgenError(moveError ?? 'Already with Sales', 409);
   if (data.suggestedSalesUserId !== null) await requireMember(db, data.suggestedSalesUserId, 'sales', 'The suggested salesperson');
@@ -844,6 +885,7 @@ export async function leadForRequirement(tx: Executor, v: Viewer, leadId: number
   if ((v.role !== 'sales' && v.role !== 'admin') || !access.edit) {
     throw forbidden('Only the salesperson holding this lead can raise a requirement from it');
   }
+  assertLive(lead, 'lead');
   if (!canRaiseRequirement(lead.status)) {
     throw new LeadgenError('Requirements are raised from a lead once it is with Sales', 409);
   }

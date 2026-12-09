@@ -117,6 +117,8 @@ export default function PipelineClient({
   const [view, setView] = useState<'board' | 'list'>('board');
   const [search, setSearch] = useState('');
   const [showClosed, setShowClosed] = useState(false);
+  // M74: only requirements moved from a lead that still have no TA.
+  const [needsTaOnly, setNeedsTaOnly] = useState(false);
   // The board already groups by stage via its columns, so this filter only
   // applies to the list view, where there is no equivalent structure.
   const [stageFilter, setStageFilter] = useState('all');
@@ -143,7 +145,9 @@ export default function PipelineClient({
     () => ({ ...boardFilters, stage: stageFilter, oldestFirst: sortOldest }),
     [boardFilters, stageFilter, sortOldest],
   );
-  const filtered = useMemo(() => pipelineList.filterRows(initial, boardFilters), [initial, boardFilters]);
+  const awaitingTaCount = useMemo(() => initial.filter((o) => o.awaitingTa).length, [initial]);
+  const scoped = useMemo(() => (needsTaOnly ? initial.filter((o) => o.awaitingTa) : initial), [initial, needsTaOnly]);
+  const filtered = useMemo(() => pipelineList.filterRows(scoped, boardFilters), [scoped, boardFilters]);
   const { ticks, toggle, setMany } = useTicks();
 
   // Only companies that actually appear on the board this viewer can see: a
@@ -170,7 +174,7 @@ export default function PipelineClient({
 
   useEffect(() => setPage(1), [search, showClosed, stageFilter, companyFilter]);
 
-  const listSorted = useMemo(() => pipelineList.filterRows(initial, listFilters), [initial, listFilters]);
+  const listSorted = useMemo(() => pipelineList.filterRows(scoped, listFilters), [scoped, listFilters]);
 
   const pageItems = useMemo(
     () => listSorted.slice((page - 1) * LIST_PAGE_SIZE, page * LIST_PAGE_SIZE),
@@ -393,6 +397,17 @@ export default function PipelineClient({
           />
           Show won / lost
         </label>
+        {awaitingTaCount > 0 && (
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-ink2">
+            <input
+              type="checkbox"
+              checked={needsTaOnly}
+              onChange={(e) => setNeedsTaOnly(e.target.checked)}
+              className="h-4 w-4 rounded border-line accent-[rgb(var(--accent))]"
+            />
+            Needs a TA ({awaitingTaCount})
+          </label>
+        )}
 
         {/* Company narrows both views — unlike the stage filter, which the
             board already expresses through its columns. */}
@@ -543,6 +558,7 @@ export default function PipelineClient({
                                   prospect
                                 </span>
                               )}
+                              {o.awaitingTa && <Badge tone="amber">Needs TA</Badge>}
                               <span
                                 className={`tnum ml-auto shrink-0 ${
                                   daysInStage(o.stageSince) >= STALL_DAYS
@@ -673,6 +689,7 @@ export default function PipelineClient({
                       <div className="flex items-center gap-1.5">
                         <span className="text-ink">{o.companyName}</span>
                         {o.isProspect && <Badge tone="neutral">Prospect</Badge>}
+                        {o.awaitingTa && <Badge tone="amber">Needs TA</Badge>}
                       </div>
                     </td>
                     <td className="td">

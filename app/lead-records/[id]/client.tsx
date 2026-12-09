@@ -17,6 +17,8 @@ import type { getLeadDetail } from '@/lib/leadgen';
 import { Badge, Field, Modal, PageHeader } from '@/components/ui';
 import { BantEditor, BantTicks, LeadStatusBadge, TemperatureBadge, type Bant } from '@/components/leadgen-ui';
 import { ActivityTimeline, LogActivityButton } from '@/components/activity-log';
+import LeadQualification from '@/components/lead-qualification';
+import { LifecycleButton } from '@/components/lifecycle';
 import OpportunityFormFields, {
   BLANK_OPPORTUNITY,
   toPayload,
@@ -34,15 +36,19 @@ export default function LeadDetailClient({
   campaigns,
   clients,
   prospects,
+  canDeactivate,
+  canDelete,
 }: {
   detail: Detail;
   salesTeam: Option[];
   campaigns: Option[];
   clients: ClientOption[];
   prospects: ProspectOption[];
+  canDeactivate: boolean;
+  canDelete: boolean;
 }) {
   const router = useRouter();
-  const { lead: l, activities, requirements, access, canRaise, canAssign, canHandOff } = detail;
+  const { lead: l, activities, requirements, access, canRaise, canAssign, canHandOff, canQualify, canMove } = detail;
   const [banner, setBanner] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -138,7 +144,16 @@ export default function LeadDetailClient({
             <Link href="/lead-records" className="btn-ghost">
               <ArrowLeft className="h-4 w-4" /> Leads
             </Link>
-            {access.edit && (
+            {l.deactivatedAt && <Badge tone="amber">Deactivated</Badge>}
+            <LifecycleButton
+              entity="lead"
+              subject={{ id: l.id, label: `${l.title} · ${l.companyName}` }}
+              deactivated={Boolean(l.deactivatedAt)}
+              canDeactivate={canDeactivate && access.read}
+              canDelete={canDelete}
+              afterDelete="/lead-records"
+            />
+            {access.edit && !l.deactivatedAt && (
               <button className="btn-ghost" onClick={openEdit}>
                 <Pencil className="h-4 w-4" /> Edit
               </button>
@@ -213,6 +228,8 @@ export default function LeadDetailClient({
               <p className="mt-3 text-sm text-rose-600 dark:text-rose-400">Lost: {l.closedReason}</p>
             )}
           </div>
+
+          <LeadQualification lead={l} canEdit={canQualify} canMove={canMove} />
 
           <div className="card">
             <div className="border-b border-line px-4 py-3 text-sm font-semibold text-ink">Requirements raised</div>

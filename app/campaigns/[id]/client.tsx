@@ -10,12 +10,16 @@ import { Badge, KpiCard, PageHeader, TableShell } from '@/components/ui';
 import { StageBadge, TemperatureBadge } from '@/components/leadgen-ui';
 import CampaignModal, { type CampaignValues } from '@/components/campaign-form';
 import CampaignImport from './import';
+import CampaignTargets from '@/components/campaign-targets';
+import { LifecycleButton } from '@/components/lifecycle';
+import type { CampaignFunnel, TargetRow } from '@/lib/leadgen-targets';
 import { STATUS_TONE, pct } from '../client';
 
 export type ImportRow = {
   id: number;
   fileName: string;
   rowCount: number;
+  targetsCreated: number;
   prospectsCreated: number;
   contactsCreated: number;
   rowsSkipped: number;
@@ -31,11 +35,25 @@ export default function CampaignDetailClient({
   owners,
   canSetOwner,
   imports,
+  targets,
+  funnel,
+  canAssign,
+  today,
+  canDeactivate,
+  canDelete,
+  showDeactivated,
 }: {
   detail: Detail;
   owners: { id: number; name: string }[];
   canSetOwner: boolean;
   imports: ImportRow[];
+  targets: TargetRow[];
+  funnel: CampaignFunnel;
+  canAssign: boolean;
+  today: string;
+  canDeactivate: boolean;
+  canDelete: boolean;
+  showDeactivated: boolean;
 }) {
   const { campaign: c, results: r, prospects, access } = detail;
   const [open, setOpen] = useState(false);
@@ -64,8 +82,16 @@ export default function CampaignDetailClient({
             <Link href="/campaigns" className="btn-ghost">
               <ArrowLeft className="h-4 w-4" /> Campaigns
             </Link>
-            {access.edit && <CampaignImport campaignId={c.id} owners={owners} />}
-            {access.edit && (
+            {access.edit && !c.deactivatedAt && <CampaignImport campaignId={c.id} owners={owners} />}
+            <LifecycleButton
+              entity="campaign"
+              subject={{ id: c.id, label: c.name }}
+              deactivated={Boolean(c.deactivatedAt)}
+              canDeactivate={canDeactivate && access.edit}
+              canDelete={canDelete}
+              afterDelete="/campaigns"
+            />
+            {access.edit && !c.deactivatedAt && (
               <button className="btn-ghost" onClick={() => setOpen(true)}>
                 <Pencil className="h-4 w-4" /> Edit
               </button>
@@ -75,20 +101,33 @@ export default function CampaignDetailClient({
       />
       <div className="flex flex-wrap items-center gap-2 px-6 pt-4 text-sm text-ink2">
         <Badge tone={STATUS_TONE[c.status as CampaignStatus]}>{CAMPAIGN_STATUS_LABELS[c.status as CampaignStatus]}</Badge>
+        {c.deactivatedAt && <Badge tone="amber">Deactivated</Badge>}
         <span className="tnum">
           {formatDate(c.startDate)} – {formatDate(c.endDate)}
         </span>
       </div>
-      {/* G-LED-07, computed on read (KTD3). */}
+      {/* M72: the cold-to-board funnel, computed on read (KTD3). */}
       <div className="grid grid-cols-2 gap-3 px-6 pt-4 lg:grid-cols-6">
-        <KpiCard label="Prospects" value={String(r.prospects)} info="Prospects linked to this campaign." />
-        <KpiCard label="Reached" value={String(r.reached)} info="Prospects with at least one logged activity." />
-        <KpiCard label="Responded" value={String(r.responded)} info="Prospects with an outcome other than no answer or not interested." />
-        <KpiCard label="Meetings" value={String(r.meetings)} info="Meeting activities logged on the campaign's prospects." />
-        <KpiCard label="Leads" value={String(r.leads)} info="Prospects converted to a lead." />
-        <KpiCard label="Conversion" value={pct(r.conversionPct)} info="Leads divided by prospects reached. A dash until someone is reached." />
+        <KpiCard label="Targets" value={String(funnel.targets)} info="People loaded into this campaign that are still live." />
+        <KpiCard label="Reached" value={String(funnel.reached)} info="Targets with at least one logged touch." />
+        <KpiCard label="Positive" value={String(funnel.positive)} info="Targets with a positive response on file: interested, or a meeting booked." />
+        <KpiCard label="Promoted" value={String(funnel.promoted)} info="Targets that became a prospect." />
+        <KpiCard label="Leads" value={String(funnel.leads)} info="Leads raised on this campaign's prospects." />
+        <KpiCard label="On board" value={String(funnel.onBoard)} info="Of those leads, how many were moved to the opportunity board." />
       </div>
       {c.notes && <p className="whitespace-pre-wrap px-6 pt-4 text-sm text-ink2">{c.notes}</p>}
+      <div className="px-6 pt-4">
+        <CampaignTargets
+          targets={targets}
+          owners={owners}
+          canAssign={canAssign}
+          canWork={access.read && c.status !== 'closed' && !c.deactivatedAt}
+          today={today}
+          canDeactivate={canDeactivate && access.edit}
+          canDelete={canDelete}
+          showDeactivated={showDeactivated}
+        />
+      </div>
       <div className="px-6 py-4">
         <div className="card overflow-hidden">
           <div className="border-b border-line px-4 py-3 text-sm font-semibold text-ink">Prospects</div>
@@ -143,7 +182,7 @@ export default function CampaignDetailClient({
                     </div>
                   </div>
                   <div className="tnum text-xs text-ink2">
-                    {im.rowCount} rows → {im.prospectsCreated} prospects, {im.contactsCreated} contacts
+                    {im.rowCount} rows → {im.targetsCreated > 0 || im.prospectsCreated === 0 ? `${im.targetsCreated} targets` : `${im.prospectsCreated} prospects, ${im.contactsCreated} contacts`}
                     {im.rowsSkipped > 0 && ` · ${im.rowsSkipped} skipped`}
                     {im.rowsFailed > 0 && ` · ${im.rowsFailed} failed`}
                   </div>

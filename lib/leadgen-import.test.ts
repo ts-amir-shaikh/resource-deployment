@@ -323,3 +323,32 @@ describe('planning what an import would do', () => {
     expect(plan.companies[0].contacts).toHaveLength(2);
   });
 });
+
+describe('M72 Apollo-style exports', () => {
+  it('maps First Name, Last Name, Mobile Phone and Person Linkedin Url', () => {
+    const m = autoMapHeaders(['Company', 'First Name', 'Last Name', 'Title', 'Email', 'Mobile Phone', 'Person Linkedin Url', 'City']);
+    expect(Object.values(m).sort()).toEqual(
+      ['companyName', 'firstName', 'lastName', 'designation', 'email', 'mobile', 'linkedin', 'location'].sort(),
+    );
+  });
+
+  it('joins first and last name when there is no single name column', () => {
+    const mapping = { 0: 'companyName', 1: 'firstName', 2: 'lastName' } as const;
+    const [a, b, c] = parseRows(
+      [
+        ['Acme', 'Asha', 'Rao'],
+        ['Acme', 'Ben', ''],
+        ['Acme', '', ''],
+      ],
+      { ...mapping },
+    );
+    expect(a).toMatchObject({ name: 'Asha Rao', errors: [] });
+    expect(b).toMatchObject({ name: 'Ben', errors: [] });
+    expect(c.errors).toContain('No contact name');
+  });
+
+  it('a single name column still wins over first and last', () => {
+    const [a] = parseRows([['Acme', 'Asha Rao', 'X', 'Y']], { 0: 'companyName', 1: 'contactName', 2: 'firstName', 3: 'lastName' });
+    expect(a.name).toBe('Asha Rao');
+  });
+});

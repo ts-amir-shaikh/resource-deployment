@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACTIVITY_TYPES,
+  CAMPAIGN_CHANNELS,
   bantScore,
   campaignAccess,
   campaignResults,
+  canDeactivate,
+  canHardDelete,
+  canMoveToBoard,
   canRaiseRequirement,
+  deactivateBlock,
+  deleteBlock,
+  isLeadgenHead,
+  isPositiveOutcome,
+  promoteError,
+  qualificationGaps,
+  reactivateBlock,
+  targetAccess,
+  targetStatusAfterTouch,
+  targetStatusError,
   conversionError,
   dueFollowUps,
   findDuplicates,
@@ -253,5 +268,163 @@ describe('row-level access (Q4, AE6)', () => {
       expect(leadAccess({ role: 'admin', uid: 1, isTeamLead: false }, assigned, teams).edit).toBe(true);
       expect(leadAccess({ role: 'ta', uid: 1, isTeamLead: false }, assigned, teams).read).toBe(false);
     });
+  });
+});
+
+describe('M71 outreach channels', () => {
+  it('WhatsApp is both an activity type and a campaign channel', () => {
+    expect(ACTIVITY_TYPES).toContain('whatsapp');
+    expect(CAMPAIGN_CHANNELS).toContain('whatsapp');
+  });
+});
+
+describe('M71 cold targets', () => {
+  it('only interested and meeting booked are positive responses', () => {
+    expect(isPositiveOutcome('interested')).toBe(true);
+    expect(isPositiveOutcome('meeting_booked')).toBe(true);
+    for (const o of ['no_answer', 'not_interested', 'follow_up', 'other', null, undefined, '']) {
+      expect(isPositiveOutcome(o)).toBe(false);
+    }
+  });
+
+  it('a touch starts outreach and reopens a parked target; a promoted one stays frozen', () => {
+    expect(targetStatusAfterTouch('new')).toBe('in_outreach');
+    expect(targetStatusAfterTouch('in_outreach')).toBe('in_outreach');
+    expect(targetStatusAfterTouch('parked')).toBe('in_outreach');
+    expect(targetStatusAfterTouch('promoted')).toBe('promoted');
+  });
+
+  it('promoted is frozen, set only by Promote, and parking needs a reason', () => {
+    expect(targetStatusError('promoted', 'in_outreach')).toMatch(/frozen/);
+    expect(targetStatusError('new', 'promoted')).toMatch(/Promote/);
+    expect(targetStatusError('in_outreach', 'parked')).toMatch(/why/);
+    expect(targetStatusError('in_outreach', 'parked', '  ')).toMatch(/why/);
+    expect(targetStatusError('in_outreach', 'parked', 'no reply')).toBeNull();
+    expect(targetStatusError('parked', 'in_outreach')).toBeNull();
+  });
+
+  it('promotion needs a positive touch, and an open, live target', () => {
+    const open = { status: 'in_outreach' as const };
+    expect(promoteError(open, [])).toMatch(/positive response/);
+    expect(promoteError(open, [{ outcome: 'no_answer' }, { outcome: 'follow_up' }])).toMatch(/positive response/);
+    expect(promoteError(open, [{ outcome: 'no_answer' }, { outcome: 'interested' }])).toBeNull();
+    expect(promoteError({ status: 'promoted' }, [{ outcome: 'interested' }])).toMatch(/Already/);
+    expect(promoteError({ status: 'in_outreach', deactivatedAt: '2026-12-01' }, [{ outcome: 'interested' }])).toMatch(/deactivated/);
+    expect(promoteError({ status: 'parked' }, [{ outcome: 'meeting_booked' }])).toBeNull();
+  });
+
+  it('targets follow prospect ownership', () => {
+    const team = [1, 2];
+    const member = { role: 'leadgen', uid: 1, isTeamLead: false };
+    const head = { role: 'leadgen', uid: 9, isTeamLead: true };
+    expect(targetAccess(member, 1, team).edit).toBe(true);
+    expect(targetAccess(member, 2, team).read).toBe(false);
+    expect(targetAccess(member, null, team).read).toBe(false);
+    expect(targetAccess(head, 2, team).edit).toBe(true);
+    expect(targetAccess(head, null, team).edit).toBe(true);
+    expect(targetAccess({ role: 'sales', uid: 5, isTeamLead: false }, 1, team)).toEqual({ read: true, edit: false });
+    expect(targetAccess({ role: 'ta', uid: 5, isTeamLead: false }, 1, team)).toEqual({ read: false, edit: false });
+  });
+});
+
+describe('M71 qualification gate', () => {
+  const ready = {
+    budgetMax: 150000,
+    experienceMin: 3,
+    experienceMax: 6,
+    location: 'Pune',
+    jdContent: 'Java developer',
+    requiredCount: 2,
+    workingHours: '10am-7pm IST',
+    workingDays: 'Mon-Fri',
+    workMode: 'hybrid',
+    durationMonths: 6,
+  };
+
+  it('a complete lead has no gaps', () => {
+    expect(qualificationGaps(ready)).toEqual([]);
+  });
+
+  it('an empty lead lists everything the product owner named', () => {
+    expect(qualificationGaps({})).toEqual([
+      'Tentative budget',
+      'Experience range',
+      'Location',
+      'Job description',
+      'Quantity',
+      'Working hours',
+      'Working days',
+      'Onsite / hybrid / remote',
+      'Duration',
+    ]);
+  });
+
+  it('budget needs only one end, but not zero', () => {
+    expect(qualificationGaps({ ...ready, budgetMax: null, budgetMin: 90000 })).toEqual([]);
+    expect(qualificationGaps({ ...ready, budgetMax: 0 })).toEqual(['Tentative budget']);
+  });
+
+  it('experience needs both ends in order; zero years is a real minimum', () => {
+    expect(qualificationGaps({ ...ready, experienceMin: 0, experienceMax: 2 })).toEqual([]);
+    expect(qualificationGaps({ ...ready, experienceMax: null })).toEqual(['Experience range']);
+    expect(qualificationGaps({ ...ready, experienceMin: 7 })).toEqual(['Experience range (minimum is above maximum)']);
+  });
+
+  it('quantity and duration must be whole numbers of at least one; text must not be blank', () => {
+    expect(qualificationGaps({ ...ready, requiredCount: 0 })).toEqual(['Quantity']);
+    expect(qualificationGaps({ ...ready, requiredCount: 1.5 })).toEqual(['Quantity']);
+    expect(qualificationGaps({ ...ready, durationMonths: 0 })).toEqual(['Duration']);
+    expect(qualificationGaps({ ...ready, location: '   ' })).toEqual(['Location']);
+  });
+
+  it('a lead may move from open or after an optional Sales hand-off, not once closed or raised', () => {
+    expect(canMoveToBoard('open')).toBe(true);
+    expect(canMoveToBoard('handed_off')).toBe(true);
+    expect(canMoveToBoard('requirement_raised')).toBe(false);
+    expect(canMoveToBoard('closed_lost')).toBe(false);
+  });
+});
+
+describe('M71 deactivate and delete', () => {
+  const lead = { role: 'leadgen', isTeamLead: false };
+  const head = { role: 'leadgen', isTeamLead: true };
+
+  it('Admin and the leadgen head may deactivate; nobody else', () => {
+    expect(canDeactivate({ role: 'admin', isTeamLead: false })).toBe(true);
+    expect(canDeactivate(head)).toBe(true);
+    expect(canDeactivate(lead)).toBe(false);
+    expect(canDeactivate({ role: 'sales', isTeamLead: true })).toBe(false);
+    expect(canDeactivate({ role: 'ta', isTeamLead: true })).toBe(false);
+    expect(canDeactivate({ role: 'management', isTeamLead: false })).toBe(false);
+    expect(isLeadgenHead({ role: 'sales', isTeamLead: true })).toBe(false);
+  });
+
+  it('only Admin may hard delete, a head may not', () => {
+    expect(canHardDelete({ role: 'admin' })).toBe(true);
+    expect(canHardDelete(head)).toBe(false);
+  });
+
+  it('a prospect with an open lead and a lead with a live requirement cannot be deactivated', () => {
+    expect(deactivateBlock('prospect', { liveDownstream: 1, deactivatedAt: null })).toMatch(/open lead/);
+    expect(deactivateBlock('prospect', { liveDownstream: 0, deactivatedAt: null })).toBeNull();
+    expect(deactivateBlock('lead', { liveDownstream: 1, deactivatedAt: null })).toMatch(/pipeline board/);
+    expect(deactivateBlock('lead', { liveDownstream: 0, deactivatedAt: null })).toBeNull();
+  });
+
+  it('campaigns deactivate freely; a promoted target and an already deactivated row do not', () => {
+    expect(deactivateBlock('campaign', { liveDownstream: 12, deactivatedAt: null })).toBeNull();
+    expect(deactivateBlock('target', { liveDownstream: 0, promoted: true, deactivatedAt: null })).toMatch(/promoted/);
+    expect(deactivateBlock('campaign', { liveDownstream: 0, deactivatedAt: '2026-12-01' })).toMatch(/Already/);
+  });
+
+  it('reactivate only a deactivated row', () => {
+    expect(reactivateBlock({ deactivatedAt: null })).toMatch(/Not deactivated/);
+    expect(reactivateBlock({ deactivatedAt: '2026-12-01' })).toBeNull();
+  });
+
+  it('delete needs a prior deactivate and nothing linked on the board', () => {
+    expect(deleteBlock({ deactivatedAt: null, linkedOpportunities: 0 })).toMatch(/Deactivate it first/);
+    expect(deleteBlock({ deactivatedAt: '2026-12-01', linkedOpportunities: 2 })).toMatch(/pipeline board/);
+    expect(deleteBlock({ deactivatedAt: '2026-12-01', linkedOpportunities: 0 })).toBeNull();
   });
 });

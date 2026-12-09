@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
-import { isNull } from 'drizzle-orm';
+import { and, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { clients, prospects } from '@/lib/schema';
 import { getViewer } from '@/lib/session';
+import { canDeactivate, canHardDelete } from '@/lib/leadgen-rules';
 import { parseId } from '@/lib/api';
 import { campaignOptions, getLeadDetail, teamOptions } from '@/lib/leadgen';
 import LeadDetailClient from './client';
@@ -26,7 +27,7 @@ export default async function LeadPage({ params }: { params: { id: string } }) {
       ? db
           .select({ id: prospects.id, companyName: prospects.companyName })
           .from(prospects)
-          .where(isNull(prospects.convertedClientId))
+          .where(and(isNull(prospects.convertedClientId), isNull(prospects.deactivatedAt)))
           .orderBy(prospects.companyName)
           .all()
       : [],
@@ -38,6 +39,8 @@ export default async function LeadPage({ params }: { params: { id: string } }) {
       campaigns={campaigns.map((c) => ({ id: c.id, name: c.name }))}
       clients={clientRows}
       prospects={prospectRows}
+      canDeactivate={canDeactivate(viewer)}
+      canDelete={canHardDelete(viewer)}
     />
   );
 }

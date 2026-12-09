@@ -310,6 +310,9 @@ const LEADGEN_WRITE_RULES: WriteRule[] = [
   // M66. Assigning a lead's salesperson is a Sales head's call (Q2), never
   // Leadgen's — they may only suggest one at handoff.
   { test: (p) => /^\/api\/leadgen\/leads\/\d+\/assign$/.test(p), allow: false },
+  // M75. Permanent delete is Admin's clean-up. A head may deactivate (the
+  // handler checks the head flag and the row's scope) but never delete.
+  { test: (p) => /^\/api\/leadgen\/bulk\/[^/]+\/delete$/.test(p), allow: false },
   { test: (p) => p.startsWith('/api/leadgen/'), allow: true },
 ];
 

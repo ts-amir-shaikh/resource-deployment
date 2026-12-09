@@ -11,6 +11,7 @@ import {
 import {
   ACTIVITY_OUTCOMES,
   ACTIVITY_TYPES,
+  TARGET_STATUSES,
   CAMPAIGN_CHANNELS,
   CAMPAIGN_STATUSES,
   LEAD_STATUSES,
@@ -480,6 +481,8 @@ export const opportunities = sqliteTable(
     jdContent: text('jd_content'),
     workingDays: text('working_days'),
     workingHours: text('working_hours'),
+    /** M71: engagement length in months, carried over from the lead. */
+    durationMonths: integer('duration_months'),
 
     stage: text('stage', { enum: OPPORTUNITY_STAGES }).notNull().default('requirement'),
     priority: text('priority', { enum: PRIORITIES }).default('medium'),
@@ -956,6 +959,10 @@ export const prospects = sqliteTable(
     industry: text('industry'),
     location: text('location'),
     deadReason: text('dead_reason'),
+    /** M71: soft removal. Null means live; see deactivation rules in lib/leadgen-rules.ts. */
+    deactivatedAt: text('deactivated_at'),
+    deactivatedByUserId: integer('deactivated_by_user_id'),
+    deactivatedReason: text('deactivated_reason'),
     updatedAt: text('updated_at'),
     ...timestamps,
   },
@@ -980,6 +987,10 @@ export const campaigns = sqliteTable('campaigns', {
   ownerUserId: integer('owner_user_id'),
   notes: text('notes'),
   createdByUserId: integer('created_by_user_id'),
+  /** M71: soft removal. Null means live; see deactivation rules in lib/leadgen-rules.ts. */
+  deactivatedAt: text('deactivated_at'),
+  deactivatedByUserId: integer('deactivated_by_user_id'),
+  deactivatedReason: text('deactivated_reason'),
   ...timestamps,
 });
 
@@ -1026,6 +1037,8 @@ export const campaignImports = sqliteTable(
     prospectsCreated: integer('prospects_created').notNull().default(0),
     prospectsMatched: integer('prospects_matched').notNull().default(0),
     contactsCreated: integer('contacts_created').notNull().default(0),
+    /** M71: imports create cold targets, not prospects. */
+    targetsCreated: integer('targets_created').notNull().default(0),
     rowsSkipped: integer('rows_skipped').notNull().default(0),
     rowsFailed: integer('rows_failed').notNull().default(0),
     byUserId: integer('by_user_id'),
@@ -1033,6 +1046,73 @@ export const campaignImports = sqliteTable(
   },
   (t) => ({
     campaignIdx: index('campaign_import_campaign_idx').on(t.campaignId),
+  }),
+);
+
+/**
+ * M71: a person imported into a campaign, before anyone has spoken to them.
+ * A prospect is a company; a target is a contact at one, so five people at a
+ * firm are five targets that promote into one prospect. Named "target", not
+ * "lead", because `leads` already means a qualified requirement.
+ */
+export const campaignTargets = sqliteTable(
+  'campaign_targets',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    campaignId: integer('campaign_id')
+      .notNull()
+      .references(() => campaigns.id),
+    companyName: text('company_name').notNull(),
+    contactName: text('contact_name').notNull(),
+    designation: text('designation'),
+    email: text('email'),
+    mobile: text('mobile'),
+    linkedin: text('linkedin'),
+    location: text('location'),
+    insight: text('insight'),
+    remarks: text('remarks'),
+    ownerUserId: integer('owner_user_id'),
+    status: text('status', { enum: TARGET_STATUSES }).notNull().default('new'),
+    touchCount: integer('touch_count').notNull().default(0),
+    lastTouchAt: text('last_touch_at'),
+    nextTouchDate: text('next_touch_date'),
+    parkedReason: text('parked_reason'),
+    promotedProspectId: integer('promoted_prospect_id'),
+    promotedAt: text('promoted_at'),
+    deactivatedAt: text('deactivated_at'),
+    deactivatedByUserId: integer('deactivated_by_user_id'),
+    deactivatedReason: text('deactivated_reason'),
+    createdByUserId: integer('created_by_user_id'),
+    updatedAt: text('updated_at'),
+    ...timestamps,
+  },
+  (t) => ({
+    campaignIdx: index('target_campaign_idx').on(t.campaignId),
+    ownerIdx: index('target_owner_idx').on(t.ownerUserId),
+    statusIdx: index('target_status_idx').on(t.status),
+  }),
+);
+
+/**
+ * M71: append-only record of promote, move-to-board, deactivate, reactivate
+ * and delete. entity_label is a snapshot so a hard-deleted row stays readable.
+ */
+export const leadgenAuditLog = sqliteTable(
+  'leadgen_audit_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    actorUserId: integer('actor_user_id'),
+    action: text('action').notNull(),
+    entity: text('entity').notNull(),
+    entityId: integer('entity_id').notNull(),
+    entityLabel: text('entity_label'),
+    reason: text('reason'),
+    detail: text('detail'),
+    ...timestamps,
+  },
+  (t) => ({
+    entityIdx: index('leadgen_audit_entity_idx').on(t.entity, t.entityId),
+    createdIdx: index('leadgen_audit_created_idx').on(t.createdAt),
   }),
 );
 
@@ -1064,6 +1144,27 @@ export const leads = sqliteTable(
     handedOffAt: text('handed_off_at'),
     closedReason: text('closed_reason'),
     createdByUserId: integer('created_by_user_id'),
+    /**
+     * M71: what must be known before a lead can go to the opportunity board.
+     * All nullable: a lead exists long before these are filled. The gate is
+     * qualificationGaps() in lib/leadgen-rules.ts.
+     */
+    currency: text('currency', { enum: CURRENCIES }),
+    budgetMin: real('budget_min'),
+    budgetMax: real('budget_max'),
+    experienceMin: integer('experience_min'),
+    experienceMax: integer('experience_max'),
+    location: text('location'),
+    jdContent: text('jd_content'),
+    requiredCount: integer('required_count'),
+    workingHours: text('working_hours'),
+    workingDays: text('working_days'),
+    workMode: text('work_mode', { enum: WORK_MODES }),
+    durationMonths: integer('duration_months'),
+    /** M71: soft removal. Null means live; see deactivation rules in lib/leadgen-rules.ts. */
+    deactivatedAt: text('deactivated_at'),
+    deactivatedByUserId: integer('deactivated_by_user_id'),
+    deactivatedReason: text('deactivated_reason'),
     updatedAt: text('updated_at'),
     ...timestamps,
   },
@@ -1088,6 +1189,8 @@ export const activities = sqliteTable(
     leadId: integer('lead_id').references(() => leads.id),
     campaignId: integer('campaign_id').references(() => campaigns.id),
     contactId: integer('contact_id').references(() => prospectContacts.id, { onDelete: 'set null' }),
+    /** M71: outreach on a cold target, before it is a prospect. Re-pointed on promotion. */
+    targetId: integer('target_id'),
     type: text('type', { enum: ACTIVITY_TYPES }).notNull(),
     activityDate: text('activity_date').notNull(),
     outcome: text('outcome', { enum: ACTIVITY_OUTCOMES }),
@@ -1103,6 +1206,7 @@ export const activities = sqliteTable(
     prospectIdx: index('activity_prospect_idx').on(t.prospectId),
     leadIdx: index('activity_lead_idx').on(t.leadId),
     campaignIdx: index('activity_campaign_idx').on(t.campaignId),
+    targetIdx: index('activity_target_idx').on(t.targetId),
     followUpIdx: index('activity_follow_up_idx').on(t.nextFollowUp),
   }),
 );

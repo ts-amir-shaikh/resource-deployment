@@ -49,13 +49,14 @@ export const PROSPECT_SOURCE_LABELS: Record<ProspectSource, string> = {
   other: 'Other',
 };
 
-export const CAMPAIGN_CHANNELS = ['calls', 'email', 'linkedin', 'event', 'mixed'] as const;
+export const CAMPAIGN_CHANNELS = ['calls', 'email', 'linkedin', 'whatsapp', 'event', 'mixed'] as const;
 export type CampaignChannel = (typeof CAMPAIGN_CHANNELS)[number];
 
 export const CAMPAIGN_CHANNEL_LABELS: Record<CampaignChannel, string> = {
   calls: 'Calls',
   email: 'Email',
   linkedin: 'LinkedIn',
+  whatsapp: 'WhatsApp',
   event: 'Event',
   mixed: 'Mixed',
 };
@@ -70,13 +71,14 @@ export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
 };
 
 /** KTD2: a meeting is an activity, not a second concept. */
-export const ACTIVITY_TYPES = ['call', 'email', 'linkedin', 'event', 'meeting', 'note'] as const;
+export const ACTIVITY_TYPES = ['call', 'email', 'linkedin', 'whatsapp', 'event', 'meeting', 'note'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
   call: 'Call',
   email: 'Email',
   linkedin: 'LinkedIn',
+  whatsapp: 'WhatsApp',
   event: 'Event',
   meeting: 'Meeting',
   note: 'Note',
@@ -424,4 +426,179 @@ export function leadAccess(
     return { read: mine || queue, edit: mine, log: mine };
   }
   return { read: false, edit: false, log: false };
+}
+
+/* ── M71: cold targets ─────────────────────────────────────── */
+
+/**
+ * A target is a person imported into a campaign who has not yet replied.
+ * `promoted` means a prospect was created from it; `parked` means the team
+ * gave up for now and can reopen it.
+ */
+export const TARGET_STATUSES = ['new', 'in_outreach', 'promoted', 'parked'] as const;
+export type TargetStatus = (typeof TARGET_STATUSES)[number];
+
+export const TARGET_STATUS_LABELS: Record<TargetStatus, string> = {
+  new: 'New',
+  in_outreach: 'In outreach',
+  promoted: 'Promoted',
+  parked: 'Parked',
+};
+
+/** Channels a touch can be logged on while a person is still a target. */
+export const TARGET_TOUCH_TYPES = ['call', 'email', 'linkedin', 'whatsapp'] as const;
+
+/**
+ * A positive response is not a new concept: it is an outcome the activity log
+ * already has. Promotion is gated on one, so "connection made and moving
+ * ahead" has a definition the team can audit rather than a judgement call.
+ */
+export const POSITIVE_OUTCOMES: readonly ActivityOutcome[] = ['interested', 'meeting_booked'];
+
+export function isPositiveOutcome(outcome: string | null | undefined): boolean {
+  return outcome != null && (POSITIVE_OUTCOMES as readonly string[]).includes(outcome);
+}
+
+/** What the positive response led to: an introduction in one of three forms. */
+export const INTRO_KINDS = ['meeting', 'virtual_call', 'phone_call'] as const;
+export type IntroKind = (typeof INTRO_KINDS)[number];
+
+export const INTRO_KIND_LABELS: Record<IntroKind, string> = {
+  meeting: 'In-person meeting',
+  virtual_call: 'Virtual call',
+  phone_call: 'Phone call',
+};
+
+/**
+ * A touch means someone is working the target: the first one starts outreach,
+ * and one on a parked target reopens it. A promoted target is frozen.
+ */
+export function targetStatusAfterTouch(current: TargetStatus): TargetStatus {
+  return current === 'new' || current === 'parked' ? 'in_outreach' : current;
+}
+
+/** Statuses a person may set by hand. `promoted` only ever comes from the promote action. */
+export const SETTABLE_TARGET_STATUSES = ['new', 'in_outreach', 'parked'] as const;
+
+export function targetStatusError(from: TargetStatus, to: TargetStatus, reason?: string | null): string | null {
+  if (from === 'promoted') return 'A promoted target is frozen; work the prospect instead.';
+  if (to === 'promoted') return 'A target is promoted with the Promote action.';
+  if (to === 'parked' && !reason?.trim()) return 'Say why it is being parked.';
+  return null;
+}
+
+/**
+ * Promotion needs the target still open and at least one logged touch with a
+ * positive outcome. Returns the reason it cannot be promoted, or null.
+ */
+export function promoteError(
+  target: { status: TargetStatus; deactivatedAt?: string | null },
+  touches: readonly { outcome: string | null }[],
+): string | null {
+  if (target.deactivatedAt) return 'This target is deactivated.';
+  if (target.status === 'promoted') return 'Already promoted.';
+  if (!touches.some((t) => isPositiveOutcome(t.outcome))) {
+    return 'Log a positive response (interested, or meeting booked) before promoting.';
+  }
+  return null;
+}
+
+/** Targets follow the same ownership rule as prospects: mine, or a head's team and unowned. */
+export function targetAccess(v: LeadgenViewer, ownerUserId: number | null, leadgenTeam: readonly number[]): Access {
+  return prospectAccess(v, ownerUserId, leadgenTeam);
+}
+
+/* ── M71: lead qualification ───────────────────────────────── */
+
+export type QualificationFields = {
+  budgetMin?: number | null;
+  budgetMax?: number | null;
+  experienceMin?: number | null;
+  experienceMax?: number | null;
+  location?: string | null;
+  jdContent?: string | null;
+  requiredCount?: number | null;
+  workingHours?: string | null;
+  workingDays?: string | null;
+  workMode?: string | null;
+  durationMonths?: number | null;
+};
+
+const filled = (v: string | null | undefined) => v != null && v.trim() !== '';
+const positive = (v: number | null | undefined) => v != null && Number.isFinite(v) && v > 0;
+
+/**
+ * What is still missing before a lead may move to the opportunity board.
+ * Empty means ready. Budget needs a minimum or a maximum, not both: most
+ * clients only ever say "around X". Experience is a range, so both ends.
+ */
+export function qualificationGaps(q: QualificationFields): string[] {
+  const gaps: string[] = [];
+  if (!positive(q.budgetMin) && !positive(q.budgetMax)) gaps.push('Tentative budget');
+  if (q.experienceMin == null || q.experienceMax == null) gaps.push('Experience range');
+  else if (q.experienceMin > q.experienceMax) gaps.push('Experience range (minimum is above maximum)');
+  if (!filled(q.location)) gaps.push('Location');
+  if (!filled(q.jdContent)) gaps.push('Job description');
+  if (!(q.requiredCount != null && Number.isInteger(q.requiredCount) && q.requiredCount >= 1)) gaps.push('Quantity');
+  if (!filled(q.workingHours)) gaps.push('Working hours');
+  if (!filled(q.workingDays)) gaps.push('Working days');
+  if (!filled(q.workMode)) gaps.push('Onsite / hybrid / remote');
+  if (!(q.durationMonths != null && Number.isInteger(q.durationMonths) && q.durationMonths >= 1)) gaps.push('Duration');
+  return gaps;
+}
+
+/** A lead may move to the board from Leadgen (open) or after an optional Sales hand-off. */
+export function canMoveToBoard(status: LeadStatus): boolean {
+  return status === 'open' || status === 'handed_off';
+}
+
+/* ── M71: deactivate and delete ────────────────────────────── */
+
+export const LEADGEN_ENTITIES = ['campaign', 'prospect', 'lead', 'target'] as const;
+export type LeadgenEntity = (typeof LEADGEN_ENTITIES)[number];
+
+/** A leadgen head is a Leadgen user flagged as team lead. Not Sales or TA heads. */
+export function isLeadgenHead(v: Pick<LeadgenViewer, 'role' | 'isTeamLead'>): boolean {
+  return v.role === 'leadgen' && v.isTeamLead;
+}
+
+/** Deactivate and reactivate: Admin and the leadgen head, within their scope. */
+export function canDeactivate(v: Pick<LeadgenViewer, 'role' | 'isTeamLead'>): boolean {
+  return v.role === 'admin' || isLeadgenHead(v);
+}
+
+/** Hard delete is clean-up and belongs to Admin alone. */
+export function canHardDelete(v: Pick<LeadgenViewer, 'role'>): boolean {
+  return v.role === 'admin';
+}
+
+export type DeactivationFacts = {
+  /** Open leads on the prospect, or a lead whose requirement is still live. */
+  liveDownstream: number;
+  /** A promoted target is history; it keeps its prospect link and stays. */
+  promoted?: boolean;
+  deactivatedAt: string | null;
+};
+
+/** Why a row may not be deactivated, or null. The bulk route reports this per row. */
+export function deactivateBlock(entity: LeadgenEntity, f: DeactivationFacts): string | null {
+  if (f.deactivatedAt) return 'Already deactivated.';
+  if (entity === 'target' && f.promoted) return 'Already promoted to a prospect.';
+  if (entity === 'prospect' && f.liveDownstream > 0) return 'Has an open lead; deactivate or close the lead first.';
+  if (entity === 'lead' && f.liveDownstream > 0) return 'Its requirement is still live on the pipeline board.';
+  return null;
+}
+
+export function reactivateBlock(f: Pick<DeactivationFacts, 'deactivatedAt'>): string | null {
+  return f.deactivatedAt ? null : 'Not deactivated.';
+}
+
+/**
+ * Why a row may not be hard-deleted, or null. Two deliberate steps: it must
+ * already be deactivated, and nothing on the pipeline board may point at it.
+ */
+export function deleteBlock(f: { deactivatedAt: string | null; linkedOpportunities: number }): string | null {
+  if (!f.deactivatedAt) return 'Deactivate it first; only deactivated rows can be deleted.';
+  if (f.linkedOpportunities > 0) return 'Linked to a requirement on the pipeline board.';
+  return null;
 }

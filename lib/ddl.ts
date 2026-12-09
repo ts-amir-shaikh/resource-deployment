@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS opportunities (
   jd_content TEXT,
   working_days TEXT,
   working_hours TEXT,
+  duration_months INTEGER,
   stage TEXT NOT NULL DEFAULT 'requirement',
   priority TEXT DEFAULT 'medium',
   owner TEXT,
@@ -277,6 +278,9 @@ CREATE TABLE IF NOT EXISTS campaigns (
   owner_user_id INTEGER,
   notes TEXT,
   created_by_user_id INTEGER,
+  deactivated_at TEXT,
+  deactivated_by_user_id INTEGER,
+  deactivated_reason TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -298,6 +302,9 @@ CREATE TABLE IF NOT EXISTS prospects (
   industry TEXT,
   location TEXT,
   dead_reason TEXT,
+  deactivated_at TEXT,
+  deactivated_by_user_id INTEGER,
+  deactivated_reason TEXT,
   updated_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -314,6 +321,7 @@ CREATE TABLE IF NOT EXISTS prospect_contacts (
   mobile TEXT,
   linkedin TEXT,
   is_primary INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS pcontact_prospect_idx ON prospect_contacts(prospect_id);
@@ -337,6 +345,21 @@ CREATE TABLE IF NOT EXISTS leads (
   handed_off_at TEXT,
   closed_reason TEXT,
   created_by_user_id INTEGER,
+  currency TEXT,
+  budget_min REAL,
+  budget_max REAL,
+  experience_min INTEGER,
+  experience_max INTEGER,
+  location TEXT,
+  jd_content TEXT,
+  required_count INTEGER,
+  working_hours TEXT,
+  working_days TEXT,
+  work_mode TEXT,
+  duration_months INTEGER,
+  deactivated_at TEXT,
+  deactivated_by_user_id INTEGER,
+  deactivated_reason TEXT,
   updated_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -351,6 +374,7 @@ CREATE TABLE IF NOT EXISTS activities (
   lead_id INTEGER REFERENCES leads(id),
   campaign_id INTEGER REFERENCES campaigns(id),
   contact_id INTEGER REFERENCES prospect_contacts(id) ON DELETE SET NULL,
+  target_id INTEGER,
   type TEXT NOT NULL,
   activity_date TEXT NOT NULL,
   outcome TEXT,
@@ -364,6 +388,7 @@ CREATE TABLE IF NOT EXISTS activities (
 CREATE INDEX IF NOT EXISTS activity_prospect_idx ON activities(prospect_id);
 CREATE INDEX IF NOT EXISTS activity_lead_idx ON activities(lead_id);
 CREATE INDEX IF NOT EXISTS activity_campaign_idx ON activities(campaign_id);
+CREATE INDEX IF NOT EXISTS activity_target_idx ON activities(target_id);
 CREATE INDEX IF NOT EXISTS activity_follow_up_idx ON activities(next_follow_up);
 
 CREATE TABLE IF NOT EXISTS users (
@@ -725,12 +750,62 @@ CREATE TABLE IF NOT EXISTS campaign_imports (
   prospects_created INTEGER NOT NULL DEFAULT 0,
   prospects_matched INTEGER NOT NULL DEFAULT 0,
   contacts_created INTEGER NOT NULL DEFAULT 0,
+  targets_created INTEGER NOT NULL DEFAULT 0,
   rows_skipped INTEGER NOT NULL DEFAULT 0,
   rows_failed INTEGER NOT NULL DEFAULT 0,
   by_user_id INTEGER,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS campaign_import_campaign_idx ON campaign_imports(campaign_id);
+
+-- M71: cold targets. One row per person imported into a campaign, worked by
+-- the leadgen team and promoted into a prospect on a positive response.
+CREATE TABLE IF NOT EXISTS campaign_targets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  campaign_id INTEGER NOT NULL REFERENCES campaigns(id),
+  company_name TEXT NOT NULL,
+  contact_name TEXT NOT NULL,
+  designation TEXT,
+  email TEXT,
+  mobile TEXT,
+  linkedin TEXT,
+  location TEXT,
+  insight TEXT,
+  remarks TEXT,
+  owner_user_id INTEGER,
+  status TEXT NOT NULL DEFAULT 'new',
+  touch_count INTEGER NOT NULL DEFAULT 0,
+  last_touch_at TEXT,
+  next_touch_date TEXT,
+  parked_reason TEXT,
+  promoted_prospect_id INTEGER,
+  promoted_at TEXT,
+  deactivated_at TEXT,
+  deactivated_by_user_id INTEGER,
+  deactivated_reason TEXT,
+  created_by_user_id INTEGER,
+  updated_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS target_campaign_idx ON campaign_targets(campaign_id);
+CREATE INDEX IF NOT EXISTS target_owner_idx ON campaign_targets(owner_user_id);
+CREATE INDEX IF NOT EXISTS target_status_idx ON campaign_targets(status);
+
+-- M71: who promoted, moved, deactivated or deleted what. Append-only. A hard
+-- delete destroys the row, so entity_label keeps a readable name.
+CREATE TABLE IF NOT EXISTS leadgen_audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_user_id INTEGER,
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  entity_label TEXT,
+  reason TEXT,
+  detail TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS leadgen_audit_entity_idx ON leadgen_audit_log(entity, entity_id);
+CREATE INDEX IF NOT EXISTS leadgen_audit_created_idx ON leadgen_audit_log(created_at);
 
 -- Reporting API audit trail. Append-only; see lib/reporting/audit.ts.
 CREATE TABLE IF NOT EXISTS reporting_audit_log (

@@ -7,8 +7,8 @@ Every client requirement, from the first brief to won or lost. It covers the req
 | Field | Value |
 |---|---|
 | Module code | PIP |
-| Module version | v4.1 (v4.0 is live until M66 is released) |
-| Doc revision | Rev 1.1 |
+| Module version | v4.2 (built; v4.0 is live until M66 is released) |
+| Doc revision | Rev 1.2 |
 | Status | `Live` |
 | Baseline | 5e43f82 · 27 Sep 2026 |
 | Appears as | Staffing Pipeline |
@@ -101,6 +101,7 @@ TA sees the **hiring budget** (what can be offered to a candidate) in place of t
 | FR-PIP-032 | Once converted, the requirement links to its project, cannot change stage, and cannot be converted again. | v1.0 | `Live` |
 | FR-PIP-033 | **Raised from a lead (M66, D4).** A requirement may be raised from a lead held by Sales (FSD-15 FR-LED-010). It takes the lead's company and its lead and sales owners whatever the form sends, records the lead, and its first stage-history note says which lead it came from. Requirements created directly carry no lead, as before. | v4.1 | `Built` |
 | FR-PIP-034 | A new company typed on the requirement form by a Lead Generation member becomes a prospect they own, so it appears in their Prospects list. | v4.1 | `Built` |
+| FR-PIP-035 | **Moved from a lead (M74).** A requirement created by *Move to opportunity board* (FSD-15 FR-LED-015) starts at *Requirement* with the lead's details, including a new **duration (months)**, and no TA. Admin assigns the TA through the existing owners control. Such a requirement with no TA and not yet won, lost or on hold shows a *Needs TA* badge, and the board offers a *Needs a TA* filter. | v4.2 | `Built` |
 
 ## 4. Business rules
 
@@ -191,8 +192,10 @@ Editing a requirement records when the JD text last changed, and only when the t
   Lead owner, sales owner and TA assignees. Lead Generation and Sales limited to their own requirements and stages. Prospects stored as records.
 - **v3.1** · 24 Sep 2026 · 686d99f · M47 M48  
   Searchable company picker, and Save and add another.
-- **v4.0** (major) · 24 Sep 2026 · b77ca63 · M52–M56 — **current**  
+- **v4.0** (major) · 24 Sep 2026 · b77ca63 · M52–M56  
   Renamed Staffing Pipeline. Company filter, days in current stage, and info notes on every KPI. The count KPIs replaced by Open, Filled, On Hold, Lost and Follow-ups Due. **Filled now means Won only**, which changes what that figure reports, hence the major version. **Current version.**
+- **v4.2** · 3 Dec 2026 · — · M74 — **current**  
+  Requirements moved from a lead, with duration and no TA, and the Needs TA marker and filter on the board.
 
 ## 8. Future scope
 
@@ -224,3 +227,4 @@ Editing a requirement records when the JD text last changed, and only when the t
 |---|---|---|---|
 | 1.0 | 27 Sep 2026 | v4.0 | First issue, written against commit `5e43f82`. |
 | 1.1 | 22 Oct 2026 | v4.1 (built) | M66: FR-PIP-033 lead link and FR-PIP-034 prospect owner. |
+| 1.2 | 3 Dec 2026 | v4.2 (built) | M74: FR-PIP-035 — requirements moved from a lead, duration, and the Needs TA marker. |

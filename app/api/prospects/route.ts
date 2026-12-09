@@ -1,4 +1,4 @@
-import { desc, isNull } from 'drizzle-orm';
+import { and, desc, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { prospects } from '@/lib/schema';
@@ -28,7 +28,7 @@ export async function GET() {
       await db
         .select({ id: prospects.id, companyName: prospects.companyName, contactName: prospects.contactName })
         .from(prospects)
-        .where(isNull(prospects.convertedClientId))
+        .where(and(isNull(prospects.convertedClientId), isNull(prospects.deactivatedAt)))
         .orderBy(desc(prospects.id))
         .all(),
     );

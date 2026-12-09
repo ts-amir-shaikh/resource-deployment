@@ -13,7 +13,8 @@ import {
   TEMPERATURE_LABELS,
 } from '@/lib/leadgen-rules';
 import type { ProspectListRow } from '@/lib/leadgen';
-import { EmptyState, Modal, PageHeader, TableShell } from '@/components/ui';
+import { Badge, CHECKBOX_CLASS, EmptyState, Modal, PageHeader, TableShell } from '@/components/ui';
+import { LifecycleBar, ShowDeactivatedToggle } from '@/components/lifecycle';
 import {
   DuplicateWarning,
   FollowUpsPanel,
@@ -32,6 +33,9 @@ export default function ProspectsClient({
   followUps,
   canCreate,
   canSetOwner,
+  canDeactivate,
+  canDelete,
+  showDeactivated,
 }: {
   initial: ProspectListRow[];
   campaigns: Option[];
@@ -39,8 +43,13 @@ export default function ProspectsClient({
   followUps: FollowUp[] | null;
   canCreate: boolean;
   canSetOwner: boolean;
+  canDeactivate: boolean;
+  canDelete: boolean;
+  showDeactivated: boolean;
 }) {
   const router = useRouter();
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const canSelect = canDeactivate || canDelete;
   const [view, setView] = useState<'board' | 'list'>('board');
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState('');
@@ -165,6 +174,7 @@ export default function ProspectsClient({
             </option>
           ))}
         </select>
+        {canSelect && <ShowDeactivatedToggle checked={showDeactivated} />}
         <div className="ml-auto flex rounded-md border border-line">
           <button
             className={`px-2.5 py-1.5 ${view === 'board' ? 'bg-surface2 text-ink' : 'text-ink3'}`}
@@ -206,7 +216,7 @@ export default function ProspectsClient({
                 </div>
                 <div className="space-y-2">
                   {col.map((p) => (
-                    <Link key={p.id} href={`/prospects/${p.id}`} className="card block p-3 hover:border-brand/40">
+                    <Link key={p.id} href={`/prospects/${p.id}`} className={`card block p-3 hover:border-brand/40 ${p.deactivatedAt ? 'opacity-60' : ''}`}>
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-sm font-medium text-ink">{p.companyName}</span>
                         <TemperatureBadge value={p.temperature} />
@@ -228,11 +238,34 @@ export default function ProspectsClient({
           })}
         </div>
       ) : (
-        <div className="px-6 py-4">
+        <div className="space-y-2 px-6 py-4">
+          {canSelect && (
+            <LifecycleBar
+              entity="prospect"
+              selected={rows.filter((p) => selected.has(p.id)).map((p) => ({ id: p.id, label: p.companyName }))}
+              onClear={() => setSelected(new Set())}
+              canDeactivate={canDeactivate}
+              canDelete={canDelete}
+              showDeactivated={showDeactivated}
+            />
+          )}
           <div className="card overflow-hidden">
             <TableShell>
               <thead className="border-b border-line bg-surface2">
                 <tr>
+                  {canSelect && (
+                    <th className="th w-8">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all"
+                        className={CHECKBOX_CLASS}
+                        checked={rows.length > 0 && rows.every((p) => selected.has(p.id))}
+                        onChange={() =>
+                          setSelected(rows.every((p) => selected.has(p.id)) ? new Set() : new Set(rows.map((p) => p.id)))
+                        }
+                      />
+                    </th>
+                  )}
                   <th className="th">Company</th>
                   <th className="th">Stage</th>
                   <th className="th">Temperature</th>
@@ -244,11 +277,30 @@ export default function ProspectsClient({
               </thead>
               <tbody className="divide-y divide-line">
                 {rows.map((p) => (
-                  <tr key={p.id} className="hover:bg-surface2/50">
+                  <tr key={p.id} className={`hover:bg-surface2/50 ${p.deactivatedAt ? 'opacity-60' : ''}`}>
+                    {canSelect && (
+                      <td className="td">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${p.companyName}`}
+                          className={CHECKBOX_CLASS}
+                          checked={selected.has(p.id)}
+                          onChange={() =>
+                            setSelected((s) => {
+                              const n = new Set(s);
+                              if (n.has(p.id)) n.delete(p.id);
+                              else n.add(p.id);
+                              return n;
+                            })
+                          }
+                        />
+                      </td>
+                    )}
                     <td className="td">
                       <Link href={`/prospects/${p.id}`} className="font-medium text-ink hover:underline">
                         {p.companyName}
                       </Link>
+                      {p.deactivatedAt && <Badge tone="amber">Deactivated</Badge>}
                       {p.primaryContact && <div className="text-xs text-ink3">{p.primaryContact}</div>}
                     </td>
                     <td className="td">
