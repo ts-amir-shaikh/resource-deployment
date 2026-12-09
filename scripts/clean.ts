@@ -40,7 +40,11 @@ const TABLES_IN_DELETE_ORDER = [
   'leads',
   'prospect_contacts',
   'prospects',
+  // M71: targets and the leadgen audit trail belong to the campaigns they describe.
+  'campaign_targets',
+  'campaign_imports',
   'campaigns',
+  'leadgen_audit_log',
   'candidates',
   'invoice_resources',
   'invoices',

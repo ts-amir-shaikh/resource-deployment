@@ -16,6 +16,9 @@ import {
   CAMPAIGN_STATUSES,
   PROSPECT_SOURCES,
   SETTABLE_PROSPECT_STAGES,
+  INTRO_KINDS,
+  SETTABLE_TARGET_STATUSES,
+  TARGET_TOUCH_TYPES,
   TEMPERATURES,
 } from './leadgen-rules';
 import { ACCOUNT_RATINGS, CHANGE_NOTE_MAX, EXTRA_LABEL_MAX, MAX_EXTRA_SCORES, MAX_SCORE, MIN_SCORE, isPeriod } from './review-rules';
@@ -1035,6 +1038,114 @@ export const activitySchema = z
   .refine((d) => !d.nextFollowUp || d.nextFollowUp >= d.activityDate, {
     message: 'The follow-up is before the activity',
     path: ['nextFollowUp'],
+  });
+
+/** M72: one outreach touch on a cold target. A positive outcome is what unlocks promotion. */
+export const targetTouchSchema = z
+  .object({
+    type: z.enum(TARGET_TOUCH_TYPES),
+    activityDate: dateStr,
+    outcome: optionalEnum(ACTIVITY_OUTCOMES),
+    notes: optionalStr,
+    nextTouchDate: optionalDate,
+  })
+  .refine((d) => !d.nextTouchDate || d.nextTouchDate >= d.activityDate, {
+    message: 'The next touch is before this one',
+    path: ['nextTouchDate'],
+  });
+
+/**
+ * M73: promote a target. The intro is what the positive response led to: an
+ * in-person meeting, a virtual call or a phone call, on a date. `attachProspectId`
+ * joins an existing prospect after the user has seen the duplicate warning;
+ * `confirmNew` creates a new one despite it.
+ */
+export const targetPromoteSchema = z.object({
+  introKind: z.enum(INTRO_KINDS),
+  introDate: dateStr,
+  notes: optionalStr,
+  attachProspectId: optionalId,
+  confirmNew: flag,
+});
+
+const bulkIds = z.array(z.coerce.number().int().positive()).min(1, 'Pick at least one row').max(500, 'At most 500 at a time');
+
+/** M75: deactivate or reactivate rows. `dryRun` answers without writing; the dialog shows it before the user confirms. */
+export const bulkStatusSchema = z.object({
+  ids: bulkIds,
+  action: z.enum(['deactivate', 'reactivate']),
+  reason: optionalStr,
+  dryRun: flag,
+});
+
+/** M75: permanent delete (Admin). Only rows that are already deactivated; `confirm` must be set unless it is a dry run. */
+export const bulkDeleteSchema = z.object({
+  ids: bulkIds,
+  reason: optionalStr,
+  confirm: flag,
+  dryRun: flag,
+});
+
+/** M72: park or reopen a target. Parking needs a reason; the rule is in targetStatusError(). */
+export const targetStatusSchema = z.object({
+  status: z.enum(SETTABLE_TARGET_STATUSES),
+  parkedReason: optionalStr,
+});
+
+/** M72: give a batch of targets an owner (or take it away with null). */
+export const targetAssignSchema = z.object({
+  ids: z.array(z.coerce.number().int().positive()).min(1, 'Pick at least one target').max(500),
+  ownerUserId: z
+    .union([z.literal(''), z.null(), z.coerce.number().int().positive()])
+    .transform((v) => (v === '' || v === null ? null : Number(v))),
+});
+
+/**
+ * M74: what a lead must carry before it can go to the pipeline board. Blank
+ * means "not known yet" and is stored as null, which is why these are not the
+ * optionalInt/optionalMoney helpers (they return undefined, and an update that
+ * skips undefined could never clear a value). Completeness is judged by
+ * qualificationGaps(), not here: a half-filled form saves fine.
+ */
+const nullableInt = (min: number) =>
+  z
+    .union([z.literal(''), z.null(), z.coerce.number().int().min(min)])
+    .optional()
+    .transform((v) => (v === '' || v == null ? null : Number(v)));
+const nullableMoney = z
+  .union([z.literal(''), z.null(), z.coerce.number().min(0)])
+  .optional()
+  .transform((v) => (v === '' || v == null ? null : Number(v)));
+const nullableText = z
+  .union([z.literal(''), z.null(), z.string().trim().max(5000)])
+  .optional()
+  .transform((v) => (v == null || v === '' ? null : v));
+
+export const leadQualificationSchema = z
+  .object({
+    currency,
+    budgetMin: nullableMoney,
+    budgetMax: nullableMoney,
+    experienceMin: nullableInt(0),
+    experienceMax: nullableInt(0),
+    location: nullableText,
+    jdContent: nullableText,
+    requiredCount: nullableInt(1),
+    workingHours: nullableText,
+    workingDays: nullableText,
+    workMode: z
+      .union([z.literal(''), z.null(), z.enum(['onsite', 'hybrid', 'remote'])])
+      .optional()
+      .transform((v) => (v == null || v === '' ? null : v)),
+    durationMonths: nullableInt(1),
+  })
+  .refine((d) => d.budgetMin === null || d.budgetMax === null || d.budgetMin <= d.budgetMax, {
+    message: 'The minimum budget is above the maximum',
+    path: ['budgetMin'],
+  })
+  .refine((d) => d.experienceMin === null || d.experienceMax === null || d.experienceMin <= d.experienceMax, {
+    message: 'The minimum experience is above the maximum',
+    path: ['experienceMin'],
   });
 
 const leadFields = {

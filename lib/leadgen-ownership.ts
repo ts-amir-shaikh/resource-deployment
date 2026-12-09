@@ -1,11 +1,12 @@
 import 'server-only';
 import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { leads, prospects } from './schema';
+import { campaignTargets, leads, prospects } from './schema';
 import { teamIds } from './ownership';
 import {
   campaignAccess,
   leadAccess,
   prospectAccess,
+  targetAccess,
   type Access,
   type LeadAccess,
   type LeadRow,
@@ -35,6 +36,10 @@ export async function prospectAccessFor(v: Viewer, ownerUserId: number | null): 
   return prospectAccess(v, ownerUserId, (await teamsFor(v)).leadgen);
 }
 
+export async function targetAccessFor(v: Viewer, ownerUserId: number | null): Promise<Access> {
+  return targetAccess(v, ownerUserId, (await teamsFor(v)).leadgen);
+}
+
 export async function campaignAccessFor(v: Viewer, ownerUserId: number | null): Promise<Access> {
   return campaignAccess(v, ownerUserId, (await teamsFor(v)).leadgen);
 }
@@ -47,7 +52,7 @@ export async function leadAccessFor(v: Viewer, lead: LeadRow): Promise<LeadAcces
 const NOTHING = sql`0 = 1`;
 
 /** Owned by me; for a head, owned by the team or by nobody. */
-function ownedBy(column: typeof prospects.ownerUserId | typeof leads.leadOwnerUserId | typeof leads.salesOwnerUserId, v: Viewer, team: number[]): SQL {
+function ownedBy(column: typeof prospects.ownerUserId | typeof campaignTargets.ownerUserId | typeof leads.leadOwnerUserId | typeof leads.salesOwnerUserId, v: Viewer, team: number[]): SQL {
   if (!v.isTeamLead) return eq(column, v.uid);
   return team.length ? or(inArray(column, team), isNull(column))! : isNull(column);
 }
@@ -72,5 +77,12 @@ export async function leadScope(v: Viewer): Promise<SQL | undefined> {
     // their owner, or to a head for the team's.
     return and(isNotNull(leads.handedOffAt), or(isNull(leads.salesOwnerUserId), ownedBy(leads.salesOwnerUserId, v, teams.sales)));
   }
+  return NOTHING;
+}
+
+/** WHERE clause for the cold targets this viewer may see; the list form of targetAccess(). */
+export async function targetScope(v: Viewer): Promise<SQL | undefined> {
+  if (v.role === 'admin' || v.role === 'management' || v.role === 'sales') return undefined;
+  if (v.role === 'leadgen') return ownedBy(campaignTargets.ownerUserId, v, (await teamsFor(v)).leadgen);
   return NOTHING;
 }

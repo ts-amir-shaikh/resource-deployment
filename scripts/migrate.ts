@@ -485,6 +485,128 @@ const COLUMN_MIGRATIONS: ColumnMigration[] = [
     column: 'notes',
     ddl: 'ALTER TABLE prospect_contacts ADD COLUMN notes TEXT',
   },
+  // M71 — cold targets, deactivation, lead qualification fields, board duration.
+  // All additive and nullable (or defaulted), so the previous image still runs.
+  {
+    table: 'campaigns',
+    column: 'deactivated_at',
+    ddl: 'ALTER TABLE campaigns ADD COLUMN deactivated_at TEXT',
+  },
+  {
+    table: 'campaigns',
+    column: 'deactivated_by_user_id',
+    ddl: 'ALTER TABLE campaigns ADD COLUMN deactivated_by_user_id INTEGER',
+  },
+  {
+    table: 'campaigns',
+    column: 'deactivated_reason',
+    ddl: 'ALTER TABLE campaigns ADD COLUMN deactivated_reason TEXT',
+  },
+  {
+    table: 'prospects',
+    column: 'deactivated_at',
+    ddl: 'ALTER TABLE prospects ADD COLUMN deactivated_at TEXT',
+  },
+  {
+    table: 'prospects',
+    column: 'deactivated_by_user_id',
+    ddl: 'ALTER TABLE prospects ADD COLUMN deactivated_by_user_id INTEGER',
+  },
+  {
+    table: 'prospects',
+    column: 'deactivated_reason',
+    ddl: 'ALTER TABLE prospects ADD COLUMN deactivated_reason TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'deactivated_at',
+    ddl: 'ALTER TABLE leads ADD COLUMN deactivated_at TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'deactivated_by_user_id',
+    ddl: 'ALTER TABLE leads ADD COLUMN deactivated_by_user_id INTEGER',
+  },
+  {
+    table: 'leads',
+    column: 'deactivated_reason',
+    ddl: 'ALTER TABLE leads ADD COLUMN deactivated_reason TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'currency',
+    ddl: 'ALTER TABLE leads ADD COLUMN currency TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'budget_min',
+    ddl: 'ALTER TABLE leads ADD COLUMN budget_min REAL',
+  },
+  {
+    table: 'leads',
+    column: 'budget_max',
+    ddl: 'ALTER TABLE leads ADD COLUMN budget_max REAL',
+  },
+  {
+    table: 'leads',
+    column: 'experience_min',
+    ddl: 'ALTER TABLE leads ADD COLUMN experience_min INTEGER',
+  },
+  {
+    table: 'leads',
+    column: 'experience_max',
+    ddl: 'ALTER TABLE leads ADD COLUMN experience_max INTEGER',
+  },
+  {
+    table: 'leads',
+    column: 'location',
+    ddl: 'ALTER TABLE leads ADD COLUMN location TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'jd_content',
+    ddl: 'ALTER TABLE leads ADD COLUMN jd_content TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'required_count',
+    ddl: 'ALTER TABLE leads ADD COLUMN required_count INTEGER',
+  },
+  {
+    table: 'leads',
+    column: 'working_hours',
+    ddl: 'ALTER TABLE leads ADD COLUMN working_hours TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'working_days',
+    ddl: 'ALTER TABLE leads ADD COLUMN working_days TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'work_mode',
+    ddl: 'ALTER TABLE leads ADD COLUMN work_mode TEXT',
+  },
+  {
+    table: 'leads',
+    column: 'duration_months',
+    ddl: 'ALTER TABLE leads ADD COLUMN duration_months INTEGER',
+  },
+  {
+    table: 'activities',
+    column: 'target_id',
+    ddl: 'ALTER TABLE activities ADD COLUMN target_id INTEGER',
+  },
+  {
+    table: 'opportunities',
+    column: 'duration_months',
+    ddl: 'ALTER TABLE opportunities ADD COLUMN duration_months INTEGER',
+  },
+  {
+    table: 'campaign_imports',
+    column: 'targets_created',
+    ddl: 'ALTER TABLE campaign_imports ADD COLUMN targets_created INTEGER NOT NULL DEFAULT 0',
+  },
 ];
 
 async function tableExists(client: Client, table: string) {

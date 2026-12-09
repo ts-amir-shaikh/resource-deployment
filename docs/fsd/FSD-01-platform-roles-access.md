@@ -7,8 +7,8 @@ Sign-in (email and password, or Google), accounts and the People screen, the nin
 | Field | Value |
 |---|---|
 | Module code | PLT |
-| Module version | v4.4 (v3.1 is live until v4.0 is released) |
-| Doc revision | Rev 2.5 |
+| Module version | v4.5 (v3.1 is live until v4.0 is released) |
+| Doc revision | Rev 2.6 |
 | Status | `Built` — v4.0 is merged and verified, awaiting the production migration and deploy |
 | Baseline | 5e43f82 · 27 Sep 2026; v4.0 on `feat/accounts-sign-in` |
 | Appears as | Sign-in page, Set password page, People, sidebar |
@@ -94,6 +94,7 @@ The four roles added in v4.0 (Accounts, Resource Manager, Interviewer and Resour
 | FR-PLT-036c | **Timesheet dashboard is Admin only (D20).** `/timesheets`, `/api/timesheets/dashboard` and `/api/timesheets/entries` are refused to Management, the Resource Manager and everyone else, by an explicit rule above the shortcut that lets Management reach every Admin path. | v4.3 | `Built` |
 | FR-PLT-036d | **Leave (FSD-21).** A Resource reaches `/leaves` and `/api/leaves/mine` (its own requests); the Resource Manager and Admin decide requests through `/api/leaves/approvals`; Management reads. Rules are in `lib/access.ts`. | v4.3 | `Built` |
 | FR-PLT-036e | **Reviews and skill matrix access (M67).** The Resource Manager also reaches Reviews and the Skill Matrix (`/reviews`, `/skills`, `/api/reviews`, `/api/skills`) and writes reviews and skill levels, but never approves or returns a review — Admin does. Sales reaches account reviews only (`/reviews/accounts`, `/api/reviews/accounts`), read-only and scoped per row to approved reviews of its clients. Management reads all; Resources, TA and Leadgen are refused. See FSD-17 §2. | v4.4 | `Built` |
+| FR-PLT-036f | **Campaign targets, deactivation and delete (M71–M75).** New routes under `/api/leadgen` follow the existing Lead Gen allowance, with one exception: `/api/leadgen/bulk/*/delete` is denied to every role but Admin in `lib/access.ts`, and `bulkDelete()` checks again. Deactivate and reactivate are open at the path to Lead Gen and decided by `canDeactivate()` in `lib/leadgen-rules.ts` — Admin, or a Lead Gen user flagged team lead (`isLeadgenHead()`) — then by row scope: a head reaches only rows owned by the Lead Gen team or by nobody. Sales and Management write none of it. The decisions are pinned role by role in `tests/leadgen-access.test.ts`. | v4.5 | `Built` |
 | FR-PLT-010 | A TA, Lead Generation or Sales account can carry the head flag. A head sees their whole team's work and can pick any team member's board to view. | v3.0 | `Live` |
 | FR-PLT-011 | Every page and every API request is checked against the access policy before the module's own code runs. — A page the role may not open redirects to the user's own home page. A refused API call returns a plain message, for example "Management access is view-only." | v2.0 | `Live` |
 | FR-PLT-012 | Management can open everything Admin can, and every change they attempt is refused. | v2.0 | `Live` |
@@ -260,3 +261,4 @@ The rules in FR-PLT-030 and FR-PLT-031 live in one module that the People form a
 | 2.3 | 23 Oct 2026 | v4.3 (built) | M65 addendum: FR-PLT-036c, the Admin-only timesheet dashboard. |
 | 2.4 | 23 Oct 2026 | v4.3 (built) | M65 addendum: FR-PLT-036d, leave access. |
 | 2.5 | 23 Oct 2026 | v4.4 (built) | M67: FR-PLT-036e — the Resource Manager given Reviews and the Skill Matrix; Sales given read-only account reviews (FSD-17). |
+| 2.6 | 3 Dec 2026 | v4.5 (built) | M71–M75: FR-PLT-036f — access to campaign targets, promotion, board handoff, deactivate and Admin-only delete. |

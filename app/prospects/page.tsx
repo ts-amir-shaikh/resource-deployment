@@ -1,4 +1,5 @@
 import { getViewer } from '@/lib/session';
+import { canDeactivate, canHardDelete } from '@/lib/leadgen-rules';
 import { campaignOptions, followUpsDue, listProspects, teamOptions } from '@/lib/leadgen';
 import ProspectsClient from './client';
 
@@ -11,10 +12,11 @@ export const metadata = { title: 'Prospects · Resource Deployment' };
  * board. Scoped per row by lib/leadgen-ownership.ts — a member sees their
  * own, a head the team's, Sales and Management everything read-only.
  */
-export default async function ProspectsPage() {
+export default async function ProspectsPage({ searchParams }: { searchParams: { deactivated?: string } }) {
   const viewer = await getViewer();
+  const showDeactivated = searchParams.deactivated === '1';
   const [rows, campaigns, owners, followUps] = await Promise.all([
-    listProspects(viewer),
+    listProspects(viewer, { includeDeactivated: showDeactivated }),
     campaignOptions(),
     teamOptions('leadgen'),
     followUpsDue(viewer),
@@ -28,6 +30,9 @@ export default async function ProspectsPage() {
       followUps={canCreate ? followUps : null}
       canCreate={canCreate}
       canSetOwner={viewer.role === 'admin' || (viewer.role === 'leadgen' && viewer.isTeamLead)}
+      canDeactivate={canDeactivate(viewer)}
+      canDelete={canHardDelete(viewer)}
+      showDeactivated={showDeactivated}
     />
   );
 }

@@ -225,7 +225,7 @@ export default async function OpportunityDetailPage({
       db
         .select({ id: prospects.id, companyName: prospects.companyName })
         .from(prospects)
-        .where(isNull(prospects.convertedClientId))
+        .where(and(isNull(prospects.convertedClientId), isNull(prospects.deactivatedAt)))
         .orderBy(prospects.companyName)
         .all(),
     ]);

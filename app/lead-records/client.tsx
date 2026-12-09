@@ -8,7 +8,8 @@ import { api, errorMessage, isApiError } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
 import { LEAD_STATUSES, LEAD_STATUS_LABELS, TEMPERATURES, TEMPERATURE_LABELS } from '@/lib/leadgen-rules';
 import type { LeadListRow } from '@/lib/leadgen';
-import { EmptyState, Field, Modal, PageHeader, TableShell } from '@/components/ui';
+import { Badge, CHECKBOX_CLASS, EmptyState, Field, Modal, PageHeader, TableShell } from '@/components/ui';
+import { LifecycleBar, ShowDeactivatedToggle } from '@/components/lifecycle';
 import { BantEditor, BantTicks, LeadStatusBadge, TemperatureBadge, type Bant } from '@/components/leadgen-ui';
 
 const NO_BANT: Bant = { bantBudget: false, bantAuthority: false, bantNeed: false, bantTimeline: false };
@@ -17,12 +18,20 @@ export default function LeadRecordsClient({
   initial,
   clients,
   canCreate,
+  canDeactivate,
+  canDelete,
+  showDeactivated,
 }: {
   initial: LeadListRow[];
   clients: { id: number; name: string }[];
   canCreate: boolean;
+  canDeactivate: boolean;
+  canDelete: boolean;
+  showDeactivated: boolean;
 }) {
   const router = useRouter();
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const canSelect = canDeactivate || canDelete;
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const rows = useMemo(() => {
@@ -92,8 +101,19 @@ export default function LeadRecordsClient({
             </option>
           ))}
         </select>
+        {canSelect && <ShowDeactivatedToggle checked={showDeactivated} />}
       </div>
-      <div className="px-6 py-4">
+      <div className="space-y-2 px-6 py-4">
+        {canSelect && (
+          <LifecycleBar
+            entity="lead"
+            selected={rows.filter((l) => selected.has(l.id)).map((l) => ({ id: l.id, label: `${l.title} · ${l.companyName}` }))}
+            onClear={() => setSelected(new Set())}
+            canDeactivate={canDeactivate}
+            canDelete={canDelete}
+            showDeactivated={showDeactivated}
+          />
+        )}
         <div className="card overflow-hidden">
           {initial.length === 0 ? (
             <EmptyState
@@ -105,6 +125,19 @@ export default function LeadRecordsClient({
             <TableShell>
               <thead className="border-b border-line bg-surface2">
                 <tr>
+                  {canSelect && (
+                    <th className="th w-8">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all"
+                        className={CHECKBOX_CLASS}
+                        checked={rows.length > 0 && rows.every((l) => selected.has(l.id))}
+                        onChange={() =>
+                          setSelected(rows.every((l) => selected.has(l.id)) ? new Set() : new Set(rows.map((l) => l.id)))
+                        }
+                      />
+                    </th>
+                  )}
                   <th className="th">Lead</th>
                   <th className="th">Status</th>
                   <th className="th">Temperature</th>
@@ -117,11 +150,30 @@ export default function LeadRecordsClient({
               </thead>
               <tbody className="divide-y divide-line">
                 {rows.map((l) => (
-                  <tr key={l.id} className="hover:bg-surface2/50">
+                  <tr key={l.id} className={`hover:bg-surface2/50 ${l.deactivatedAt ? 'opacity-60' : ''}`}>
+                    {canSelect && (
+                      <td className="td">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${l.title}`}
+                          className={CHECKBOX_CLASS}
+                          checked={selected.has(l.id)}
+                          onChange={() =>
+                            setSelected((s) => {
+                              const n = new Set(s);
+                              if (n.has(l.id)) n.delete(l.id);
+                              else n.add(l.id);
+                              return n;
+                            })
+                          }
+                        />
+                      </td>
+                    )}
                     <td className="td">
                       <Link href={`/lead-records/${l.id}`} className="font-medium text-ink hover:underline">
                         {l.title}
                       </Link>
+                      {l.deactivatedAt && <Badge tone="amber">Deactivated</Badge>}
                       <div className="text-xs text-ink3">
                         {l.companyName}
                         {l.clientId && !l.prospectId ? ' · existing client' : ''}

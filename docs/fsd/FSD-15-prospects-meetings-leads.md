@@ -7,10 +7,10 @@ Lead Generation works companies as prospects — with contacts, a stage and a te
 | Field | Value |
 |---|---|
 | Module code | LED |
-| Module version | v1.0 |
-| Doc revision | Rev 1.0 |
+| Module version | v1.1 (built; v1.0 live) |
+| Doc revision | Rev 1.1 |
 | Status | `Built` — on branch `feat/m66-leadgen`, not yet released |
-| Plan module | M66 |
+| Plan module | M66 M71 M73 M74 M75 |
 | Appears as | Prospects · Leads · the Sales queue on My Deals |
 | Screens | /prospects · /prospects/[id] · /lead-records · /lead-records/[id] · panel on /sales |
 | Decisions | D4 (prospect → lead → requirements), D12 (temperature separate from stage); plan Q1–Q7 accepted as proposed on 22 Oct 2026 |
@@ -65,6 +65,10 @@ A row out of reach answers **404**, not 403, on page and API alike (AE6). Paths 
 | FR-LED-011 | **Sales queue panel.** My Deals shows the unassigned queue and the leads held by the viewer (or, for a head, by the team), with temperature and BANT. | v1.0 | `Built` |
 | FR-LED-012 | **Duplicate warning (G-LED-06, Q6).** On prospect create and rename, and on client create, a name matching an existing prospect or client is warned about with links; the user may go ahead. The prospect form warns while typing. | v1.0 | `Built` |
 | FR-LED-013 | **Backward compatibility (KTD7, AE7).** The requirement form's company picker, typing a new company on it, `GET /api/prospects` and "Onboard as client" behave as before. A new company typed by a Lead Gen member is now owned by them so it appears in their Prospects. Requirements created directly (Q7) carry no lead. | v1.0 | `Built` |
+| FR-LED-014 | **Requirement details on a lead (M74).** A lead carries tentative budget (minimum or maximum, with currency), experience range, location, job description, quantity, working hours, working days, onsite / hybrid / remote and duration in months. Saved piecemeal; the form lists what is still missing. | v1.1 | `Built` |
+| FR-LED-015 | **Move to the opportunity board (M74).** The lead's owner, a Lead Gen head or Admin moves a lead to the Staffing Pipeline once nothing is missing. It creates a requirement at *Requirement* carrying every detail and the lead's company, owner and BANT (in the stage-history note), marks the lead *requirement raised* and is audited. No TA is assigned: Admin picks one on the board, which flags it *Needs TA* with a filter. Sales stays optional: the hand-off to Sales and the Sales route to a requirement are unchanged. A lead with Sales can be moved by Admin only. | v1.1 | `Built` |
+| FR-LED-016 | **Deactivate, reactivate and delete (M75).** Admin and the Lead Gen head (within the team) deactivate and reactivate prospects and leads from the list, in bulk, or from the record, with a reason. A prospect with a lead that is not closed, and a lead whose requirement is still live on the board, cannot be deactivated. A deactivated row is read-only and out of every list and count until reactivated. Admin alone permanently deletes, and only a deactivated row: a prospect with leads, or a lead or prospect linked to a requirement, is refused; deleting a prospect removes its contacts and activities. Each action is audited. | v1.1 | `Built` |
+| FR-LED-017 | **Where a prospect comes from (M73).** Besides Add Prospect, a prospect is created by promoting a cold target after a positive response (FSD-14 FR-CMP-015), or an existing one gains the person as a contact. | v1.1 | `Built` |
 
 ## 4. Business rules
 
@@ -83,6 +87,7 @@ A row out of reach answers **404**, not 403, on page and API alike (AE6). Paths 
 | `prospect_contacts` | prospect, name, designation, email, mobile, LinkedIn, primary |
 | `leads` | prospect or client, company label, title, summary, temperature, four BANT ticks, status, lead owner, sales owner, suggested salesperson, handed-off at, closed reason |
 | `opportunities` + | `lead_id` |
+| v1.1 additions | `leads` + the eleven requirement-detail columns (FR-LED-014) and the deactivation fields; `prospects` + the deactivation fields; `opportunities` + `duration_months`. All nullable and additive |
 
 All additive. The migration backfills existing prospects (KTD1): owner = the Lead Gen account that created it, and its single contact copied into `prospect_contacts`. Both are skipped for any prospect already edited under M66, so a re-run changes nothing. The old contact columns stay and are no longer written by the M66 screens.
 
@@ -100,6 +105,9 @@ All additive. The migration backfills existing prospects (KTD1): owner = the Lea
 | `POST /api/leadgen/leads/[id]/handoff` | Into the Sales queue |
 | `POST /api/leadgen/leads/[id]/assign` | Set the salesperson |
 | `POST /api/opportunities` + `leadId` | Raise a requirement from a lead |
+| `PUT /api/leadgen/leads/[id]/qualification` | Save the requirement details (Lead Gen, Admin) |
+| `POST /api/leadgen/leads/[id]/move-to-board` | Move to the pipeline board; 422 with `gaps` when incomplete (Lead Gen, Admin) |
+| `POST /api/leadgen/bulk/{prospect\|lead}/status` and `…/delete` | Deactivate or reactivate (head, Admin); delete (Admin) — see FSD-14 §6 |
 | `POST /api/clients?confirmDuplicate=1` | Client create with the duplicate warning |
 
 Unchanged in shape: `GET/POST /api/prospects` (the requirement form's picker); POST gains the duplicate warning and owner rule.
@@ -109,6 +117,7 @@ Unchanged in shape: `GET/POST /api/prospects` (the requirement form's picker); P
 | Version | Plan module | Change |
 |---|---|---|
 | v1.0 | M66 | First build. |
+| v1.1 | M71 M73 M74 M75 | Requirement details and the move to the board; promotion as a source of prospects; deactivate, reactivate and Admin delete. |
 
 ## 8. Known limitations
 
@@ -121,3 +130,4 @@ Unchanged in shape: `GET/POST /api/prospects` (the requirement form's picker); P
 | Rev | Date | Module ver. | Change |
 |---|---|---|---|
 | 1.0 | 22 Oct 2026 | v1.0 | First issue, written against branch `feat/m66-leadgen`. |
+| 1.1 | 3 Dec 2026 | v1.1 (built) | M71, M73, M74, M75: FR-LED-014 to 017. |

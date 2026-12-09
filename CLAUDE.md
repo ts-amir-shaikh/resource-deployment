@@ -135,6 +135,14 @@ apart from one audit INSERT. The existing KPI functions are its test oracle
 (`tests/reporting-parity.test.ts`). Audit failure fails closed. Runbook:
 `docs/reporting-api/runbook.md`.
 
+**Leadgen removal is soft, and delete is Admin's.** Campaigns, prospects, leads and
+cold targets carry `deactivated_at`; every list, count, follow-up and picker excludes
+them and every write path refuses them (`assertLive`). Deactivate is for Admin and the
+leadgen head (`canDeactivate`); permanent delete is Admin only, only after deactivation,
+denied in `lib/access.ts` *and* checked in `bulkDelete()`. Bulk actions report
+`{done, skipped, missing}` per row and take `dryRun`. Promote, move-to-board, deactivate
+and delete write `leadgen_audit_log` in the same transaction (`lib/leadgen-audit.ts`).
+
 **Zod unions must put `z.literal('')` first.** `z.coerce.number()` happily
 matches an empty string as `0`, which silently wrote zeros.
 

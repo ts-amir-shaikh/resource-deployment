@@ -1,7 +1,7 @@
 import 'server-only';
 import { desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { opportunities, clients, users } from '@/lib/schema';
+import { opportunities, opportunityAssignees, clients, users } from '@/lib/schema';
 import { getOpportunityCandidateCounts, getStageSince } from '@/lib/queries';
 import { isFollowUpDue } from '@/lib/utils';
 import { visibleOpportunityIds } from '@/lib/ownership';
@@ -18,7 +18,7 @@ export async function loadPipeline(viewer: Viewer) {
   const { role } = viewer;
 
   // Independent of each other — run concurrently.
-  const [rows, counts, stageSince, visibleIds] = await Promise.all([
+  const [rows, counts, stageSince, visibleIds, assigned] = await Promise.all([
     db
       .select({
         id: opportunities.id,
@@ -40,6 +40,7 @@ export async function loadPipeline(viewer: Viewer) {
         hiringBudgetMin: opportunities.hiringBudgetMin,
         hiringBudgetMax: opportunities.hiringBudgetMax,
         dealValue: opportunities.dealValue,
+        leadId: opportunities.leadId,
         isListed: opportunities.isListed,
         stage: opportunities.stage,
         priority: opportunities.priority,
@@ -61,7 +62,10 @@ export async function loadPipeline(viewer: Viewer) {
     // Leadgen sees their own (or, as head, their team's); everyone else the
     // whole board. Decided in lib/ownership.ts, not here.
     visibleOpportunityIds(viewer),
+    // M74: who has a TA already; a moved lead without one is waiting on Admin.
+    db.selectDistinct({ opportunityId: opportunityAssignees.opportunityId }).from(opportunityAssignees).all(),
   ]);
+  const hasTa = new Set(assigned.map((a) => a.opportunityId));
 
   const scoped = visibleIds === null ? rows : rows.filter((r) => visibleIds.includes(r.id));
 
@@ -86,6 +90,8 @@ export async function loadPipeline(viewer: Viewer) {
     return {
       ...o,
       isProspect: o.clientId === null,
+      /** M74: moved from a lead and no TA assigned yet; Admin's to pick one. */
+      awaitingTa: o.leadId !== null && !hasTa.has(o.id) && !['won', 'lost', 'hold'].includes(o.stage),
       mappedCount: c?.mapped ?? 0,
       filledCount: c?.filled ?? 0,
       // Never moved → it has been sitting where it started since day one.

@@ -8,7 +8,8 @@ import { api, errorMessage, isApiError } from '@/lib/client';
 import { formatDate } from '@/lib/utils';
 import { PROSPECT_SOURCE_LABELS, TEMPERATURES, TEMPERATURE_LABELS, type ProspectSource } from '@/lib/leadgen-rules';
 import type { getProspectDetail } from '@/lib/leadgen';
-import { EmptyState, Field, Modal, PageHeader } from '@/components/ui';
+import { Badge, EmptyState, Field, Modal, PageHeader } from '@/components/ui';
+import { LifecycleButton } from '@/components/lifecycle';
 import {
   BantEditor,
   DuplicateWarning,
@@ -32,15 +33,20 @@ export default function ProspectDetailClient({
   campaigns,
   owners,
   canSetOwner,
+  canDeactivate,
+  canDelete,
 }: {
   detail: Detail;
   campaigns: Option[];
   owners: Option[];
   canSetOwner: boolean;
+  canDeactivate: boolean;
+  canDelete: boolean;
 }) {
   const router = useRouter();
   const { prospect: p, contacts, activities, lead, access, campaign, client } = detail;
-  const canEdit = access.edit;
+  // A deactivated prospect is read-only until it is reactivated.
+  const canEdit = access.edit && !p.deactivatedAt;
 
   /* ── Edit ── */
   const [editOpen, setEditOpen] = useState(false);
@@ -186,6 +192,15 @@ export default function ProspectDetailClient({
             <Link href="/prospects" className="btn-ghost">
               <ArrowLeft className="h-4 w-4" /> Prospects
             </Link>
+            {p.deactivatedAt && <Badge tone="amber">Deactivated</Badge>}
+            <LifecycleButton
+              entity="prospect"
+              subject={{ id: p.id, label: p.companyName }}
+              deactivated={Boolean(p.deactivatedAt)}
+              canDeactivate={canDeactivate && access.edit}
+              canDelete={canDelete}
+              afterDelete="/prospects"
+            />
             {canEdit && (
               <button className="btn-ghost" onClick={openEdit}>
                 <Pencil className="h-4 w-4" /> Edit

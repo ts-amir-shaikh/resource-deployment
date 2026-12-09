@@ -25,8 +25,8 @@ Documents are issued in order. FSD-00 checks the whole set against the platform 
 |---|---|---|---|---|---|---|
 | FSD-00 | [Platform Vision & Coverage](FSD-00-platform-vision-coverage.md) | VIS | — | Rev 1.1 | `Issued` | — |
 | FSD-00A | [Feature Gap Register](FSD-00A-feature-gap-register.md) | GAP | — | Rev 1.3 | `Issued` | — |
-| FSD-01 | [Platform, Roles & Access](FSD-01-platform-roles-access.md) | PLT | v4.3 (built; v3.1 live) | Rev 2.3 | `Issued` | M0 · M10 · M21 · M37 · M41 · M47 · M49 · Accounts & sign-in · M67 |
-| FSD-02 | [Staffing Pipeline](FSD-02-staffing-pipeline.md) | PIP | v4.1 (built; v4.0 live) | Rev 1.1 | `Issued` | M8 M12 M13 M17 M18 M42 M46 M48 M52–M56 M66 |
+| FSD-01 | [Platform, Roles & Access](FSD-01-platform-roles-access.md) | PLT | v4.5 (built; v3.1 live) | Rev 2.6 | `Issued` | M0 · M10 · M21 · M37 · M41 · M47 · M49 · Accounts & sign-in · M67 |
+| FSD-02 | [Staffing Pipeline](FSD-02-staffing-pipeline.md) | PIP | v4.2 (built; v4.0 live) | Rev 1.2 | `Issued` | M8 M12 M13 M17 M18 M42 M46 M48 M52–M56 M66 M74 |
 | FSD-03 | [Candidates & Interviews](FSD-03-candidates-interviews.md) | CAN | v3.1 | Rev 1.0 | `Issued` | M9 M22 M26–M29 M32–M36 |
 | FSD-04 | [Job Board & Referrals](FSD-04-job-board-referrals.md) | JOB | v3.0 | Rev 1.0 | `Issued` | M13 M16 M23 M24 |
 | FSD-05 | [Role Workspaces](FSD-05-role-workspaces.md) | WRK | v2.2 (built; v2.1 live) | Rev 1.1 | `Issued` | M25 M27 M30 M38 M43–M45 M66 |
@@ -38,8 +38,8 @@ Documents are issued in order. FSD-00 checks the whole set against the platform 
 | FSD-11 | [Agreements & POs](FSD-11-agreements-pos.md) | AGR | v1.5 | Rev 1.0 | `Issued` | M6 M11 M14 M15 |
 | FSD-12 | [Invoices](FSD-12-invoices.md) | INV | v2.4 (built; v2.1 live) | Rev 1.4 | `Issued` | M7 M14 M15 M57 M59 M65 M70 |
 | FSD-13 | [Dashboard & KPIs](FSD-13-dashboard-kpis.md) | DSH | v2.1 | Rev 1.0 | `Issued` | M5 M18 M30 M40 M55 |
-| FSD-14 | [Campaigns & Outreach](FSD-14-campaigns-outreach.md) | CMP | v1.1 (built; v1.0 live) | Rev 1.1 | `Issued` | M66 M69 |
-| FSD-15 | [Prospects, Meetings & Leads](FSD-15-prospects-meetings-leads.md) | LED | v1.0 | Rev 1.0 | `Issued` | M66 |
+| FSD-14 | [Campaigns & Outreach](FSD-14-campaigns-outreach.md) | CMP | v1.2 (built; v1.1 live) | Rev 1.2 | `Issued` | M66 M69 M71–M73 M75 |
+| FSD-15 | [Prospects, Meetings & Leads](FSD-15-prospects-meetings-leads.md) | LED | v1.1 | Rev 1.1 | `Issued` | M66 M71 M73–M75 |
 | FSD-16 | Interviewer Portal | INT | — | — | `Proposed` | M31 · see FSD-00 |
 | FSD-17 | [Resource Management](FSD-17-resource-management.md) | RMG | v1.2 (built, not released) | Rev 1.2 | `Built` | M67 |
 | FSD-18 | [Timesheets & Self-Service](FSD-18-timesheets.md) | TSH | v1.2 (built, not released) | Rev 1.2 | `Built` | M65 |

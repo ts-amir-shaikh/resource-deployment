@@ -498,3 +498,31 @@ export function KpiCard({
     </div>
   );
 }
+
+/**
+ * M72: the bar that appears over a list once rows are ticked. Same look as the
+ * invoices bulk bar (`border-brand bg-brandbg`); the actions are passed in.
+ */
+export function BulkBar({
+  count,
+  onClear,
+  children,
+}: {
+  count: number;
+  onClear: () => void;
+  children: React.ReactNode;
+}) {
+  if (count === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-md border border-brand bg-brandbg px-3 py-2 text-sm">
+      <span className="font-medium text-ink">{count} selected</span>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+      <button type="button" className="ml-auto text-xs text-ink2 underline" onClick={onClear}>
+        Clear
+      </button>
+    </div>
+  );
+}
+
+/** Checkbox styled like the rest of the app's list checkboxes. */
+export const CHECKBOX_CLASS = 'h-3.5 w-3.5 rounded border-line accent-[rgb(var(--accent))]';

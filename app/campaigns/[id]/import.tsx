@@ -18,8 +18,7 @@ type PreviewResponse = {
   mapping: Record<number, ImportField>;
   plan: ImportPlan;
   committed: boolean;
-  prospectsCreated?: number;
-  contactsCreated?: number;
+  targetsCreated?: number;
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -55,7 +54,7 @@ export default function CampaignImport({
   const [defaults, setDefaults] = useState({ industry: '', location: '', source: 'campaign', ownerUserId: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ prospects: number; contacts: number } | null>(null);
+  const [done, setDone] = useState<{ targets: number } | null>(null);
 
   function reset() {
     setFile(null);
@@ -97,7 +96,7 @@ export default function CampaignImport({
       setPreview(result);
       setMapping(result.mapping);
       if (result.committed) {
-        setDone({ prospects: result.prospectsCreated ?? 0, contacts: result.contactsCreated ?? 0 });
+        setDone({ targets: result.targetsCreated ?? 0 });
         router.refresh();
       }
     } catch (e) {
@@ -127,7 +126,12 @@ export default function CampaignImport({
 
   const counts = preview?.plan.counts;
   const mappedFields = new Set(Object.values(mapping));
-  const missingRequired = ['companyName', 'contactName'].filter((f) => !mappedFields.has(f as ImportField));
+  // A person's name is either one column or a first-name column (with an optional last).
+  const hasName = mappedFields.has('contactName') || mappedFields.has('firstName');
+  const missingRequired = [
+    ...(mappedFields.has('companyName') ? [] : ['companyName']),
+    ...(hasName ? [] : ['contactName']),
+  ];
   const attention = (preview?.plan.companies ?? []).flatMap((c) =>
     c.contacts.filter((x) => x.action !== 'create').map((x) => ({ ...x, company: c.companyName })),
   );
@@ -145,7 +149,7 @@ export default function CampaignImport({
           reset();
         }}
         title="Import contacts"
-        description="A CSV where each row is one person. Rows are grouped into prospects by company."
+        description="A CSV where each row is one person. They are loaded as cold targets; a target becomes a prospect once someone responds."
         wide
       >
         {error && (
@@ -158,8 +162,7 @@ export default function CampaignImport({
           <div className="py-6 text-center">
             <Check className="mx-auto h-8 w-8 text-emerald-600 dark:text-emerald-400" />
             <p className="mt-2 text-sm text-ink">
-              Added {done.prospects} {done.prospects === 1 ? 'prospect' : 'prospects'} and {done.contacts}{' '}
-              {done.contacts === 1 ? 'contact' : 'contacts'} to this campaign.
+              Added {done.targets} cold {done.targets === 1 ? 'target' : 'targets'} to this campaign.
             </p>
             <div className="mt-5 flex justify-center gap-2">
               <button className="btn-ghost" onClick={reset}>
@@ -289,7 +292,7 @@ export default function CampaignImport({
                         if (file) void run(file, { mapping, update: e.target.checked });
                       }}
                     />
-                    <span>Add contacts that are already on the prospect again. Off by default.</span>
+                    <span>Also load people who are already contacts on an existing prospect. Off by default.</span>
                   </label>
                 </div>
 
@@ -297,9 +300,9 @@ export default function CampaignImport({
                   <div className="rounded-md border border-line bg-surface2 px-4 py-3">
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
                       <Count label="Rows read" value={counts.rows} />
-                      <Count label="New prospects" value={counts.companiesCreated} />
-                      <Count label="Existing matched" value={counts.companiesMatched} />
-                      <Count label="Contacts added" value={counts.contactsCreated} />
+                      <Count label="New companies" value={counts.companiesCreated} />
+                      <Count label="Already prospects" value={counts.companiesMatched} />
+                      <Count label="Targets to add" value={counts.contactsCreated} />
                       <Count label="Skipped" value={counts.contactsSkipped} />
                       <Count label="Failed" value={counts.rowsFailed} tone={counts.rowsFailed > 0 ? 'rose' : undefined} />
                     </div>
@@ -347,7 +350,7 @@ export default function CampaignImport({
                 {busy
                   ? 'Working…'
                   : counts
-                    ? `Import ${counts.contactsCreated} contact${counts.contactsCreated === 1 ? '' : 's'}`
+                    ? `Import ${counts.contactsCreated} target${counts.contactsCreated === 1 ? '' : 's'}`
                     : 'Import'}
               </button>
             </div>

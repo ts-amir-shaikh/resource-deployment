@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getViewer } from '@/lib/session';
+import { canDeactivate, canHardDelete } from '@/lib/leadgen-rules';
 import { parseId } from '@/lib/api';
 import { campaignOptions, getProspectDetail, teamOptions } from '@/lib/leadgen';
 import ProspectDetailClient from './client';
@@ -22,6 +23,8 @@ export default async function ProspectPage({ params }: { params: { id: string } 
       campaigns={campaigns.map((c) => ({ id: c.id, name: c.name }))}
       owners={owners.map((o) => ({ id: o.id, name: o.name }))}
       canSetOwner={viewer.role === 'admin' || (viewer.role === 'leadgen' && viewer.isTeamLead)}
+      canDeactivate={canDeactivate(viewer)}
+      canDelete={canHardDelete(viewer)}
     />
   );
 }

@@ -28,6 +28,9 @@ import { findDuplicates, normaliseCompanyName, type CompanyRecord } from './lead
 export const IMPORT_FIELDS = [
   'companyName',
   'contactName',
+  /** Apollo and similar exports split the name; the two are joined when there is no single name column. */
+  'firstName',
+  'lastName',
   'designation',
   'email',
   'mobile',
@@ -43,6 +46,8 @@ export type ImportField = (typeof IMPORT_FIELDS)[number];
 export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
   companyName: 'Company',
   contactName: 'Contact name',
+  firstName: 'First name',
+  lastName: 'Last name',
   designation: 'Designation',
   email: 'Email',
   mobile: 'Mobile',
@@ -64,10 +69,12 @@ export const REQUIRED_FIELDS: readonly ImportField[] = ['companyName', 'contactN
 const HEADER_ALIASES: Record<ImportField, string[]> = {
   companyName: ['company', 'company name', 'organisation', 'organization', 'account', 'firm'],
   contactName: ['full name', 'name', 'contact name', 'contact person', 'person'],
+  firstName: ['first name', 'firstname', 'given name'],
+  lastName: ['last name', 'lastname', 'surname', 'family name'],
   designation: ['job title', 'designation', 'title', 'role', 'position'],
   email: ['email id', 'email', 'email address', 'e mail', 'mail id', 'mail'],
-  mobile: ['contact no', 'contact number', 'mobile', 'mobile no', 'phone', 'phone no', 'contact'],
-  linkedin: ['linkedin url', 'linkedin', 'linkedin profile', 'li url'],
+  mobile: ['contact no', 'contact number', 'mobile', 'mobile no', 'mobile phone', 'work direct phone', 'phone', 'phone no', 'contact'],
+  linkedin: ['person linkedin url', 'linkedin url', 'linkedin', 'linkedin profile', 'li url'],
   location: ['location', 'city', 'country', 'region', 'geo'],
   insight: ['insight', 'insights', 'about', 'company insight', 'description'],
   remarks: ['remarks', 'remark', 'comment', 'comments', 'note', 'notes'],
@@ -196,7 +203,10 @@ export function parseRows(
     const notes = [remarks, extra].filter(Boolean).join(' · ');
 
     const companyName = cell(row, mapping, 'companyName');
-    const name = cell(row, mapping, 'contactName');
+    // One name column wins; otherwise first and last are joined (Apollo).
+    const name =
+      cell(row, mapping, 'contactName') ||
+      [cell(row, mapping, 'firstName'), cell(row, mapping, 'lastName')].filter(Boolean).join(' ');
 
     const errors: string[] = [];
     if (!companyName) errors.push('No company name');
@@ -224,6 +234,9 @@ export function parseRows(
 /* ── The plan ──────────────────────────────────────────────── */
 
 export type ExistingContact = { prospectId: number; name: string; email: string | null };
+
+/** A person already loaded into the campaign being imported to (M71). */
+export type ExistingTarget = { companyName: string; name: string; email: string | null };
 
 export type ContactAction = 'create' | 'skip' | 'error';
 export type CompanyAction = 'create' | 'existing' | 'client' | 'error';
@@ -277,6 +290,8 @@ export function planImport(
     prospects: readonly CompanyRecord[];
     clients: readonly CompanyRecord[];
     contacts: readonly ExistingContact[];
+    /** Targets already in the campaign being loaded; a repeat import skips them. */
+    targets?: readonly ExistingTarget[];
   },
   options: { updateExisting?: boolean } = {},
 ): ImportPlan {
@@ -340,6 +355,9 @@ export function planImport(
       : [];
     const alreadyThere = onProspect.find((c) => sameContact(c, row));
     const alreadyInFile = company.contacts.find((c) => c.action === 'create' && sameContact(c, row));
+    const alreadyTarget = (existing.targets ?? []).find(
+      (t) => normaliseCompanyName(t.companyName) === key && sameContact({ name: t.name, email: t.email }, row),
+    );
 
     let action: ContactAction = 'create';
     let reason: string | null = null;
@@ -349,6 +367,9 @@ export function planImport(
     } else if (alreadyInFile) {
       action = 'skip';
       reason = `Same person as row ${alreadyInFile.rowNumber}`;
+    } else if (alreadyTarget) {
+      action = 'skip';
+      reason = 'Already a target in this campaign';
     } else if (alreadyThere && !options.updateExisting) {
       action = 'skip';
       reason = 'Already a contact on this prospect';
