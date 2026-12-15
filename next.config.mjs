@@ -12,6 +12,29 @@ const nextConfig = {
       '/**': ['./node_modules/@libsql/**/*', './node_modules/libsql/**/*'],
     },
   },
+
+  // Backend migration: paths listed in MIGRATED_API_PATHS are served by the
+  // Fastify API instead of the route handlers in app/api. Off unless
+  // API_PROXY_URL is set, so production behaves exactly as before. `beforeFiles`
+  // is what lets a rewrite win over the existing handler. Middleware still runs
+  // first, so the session and role checks apply to proxied paths too.
+  async rewrites() {
+    const target = (process.env.API_PROXY_URL || '').trim().replace(/\/+$/, '');
+    if (!target) return [];
+    const migrated = [
+      '/api/health',
+      '/api/auth/login',
+      '/api/auth/logout',
+      '/api/auth/refresh',
+      '/api/auth/password',
+      '/api/auth/set-password',
+      '/api/auth/google/start',
+      '/api/auth/google/callback',
+    ];
+    return {
+      beforeFiles: migrated.map((source) => ({ source, destination: `${target}${source}` })),
+    };
+  },
 };
 
 export default nextConfig;
