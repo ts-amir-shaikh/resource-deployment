@@ -30,6 +30,8 @@ const nextConfig = {
       '/api/auth/set-password',
       '/api/auth/google/start',
       '/api/auth/google/callback',
+      '/api/holidays',
+      '/api/holidays/:id',
     ];
     return {
       beforeFiles: migrated.map((source) => ({ source, destination: `${target}${source}` })),
