@@ -32,6 +32,9 @@ const nextConfig = {
       '/api/auth/google/callback',
       '/api/holidays',
       '/api/holidays/:id',
+      '/api/skills',
+      '/api/skills/:id',
+      '/api/skills/resources/:id',
     ];
     return {
       beforeFiles: migrated.map((source) => ({ source, destination: `${target}${source}` })),
