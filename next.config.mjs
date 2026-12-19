@@ -39,6 +39,10 @@ const nextConfig = {
       // would otherwise match /api/clients/:id.
       '/api/clients',
       '/api/clients/:id(\\d+)',
+      // Numeric ids only, for the same reason: /api/projects/export stays here.
+      '/api/projects',
+      '/api/projects/:id(\\d+)',
+      '/api/projects/:id(\\d+)/timesheet',
     ];
     return {
       beforeFiles: migrated.map((source) => ({
