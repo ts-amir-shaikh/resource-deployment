@@ -114,7 +114,12 @@ export default function ClientsClient({
     setDuplicates([]);
     try {
       if (editing) {
-        await api(`/api/clients/${editing.id}`, { method: 'PUT', json: form });
+        // CL-5 (FE-4): ask the Fastify API to warn on a rename to a similar
+        // company, and "save anyway" resends with the go-ahead, as add does.
+        await api(
+          `/api/clients/${editing.id}?checkDuplicate=1${confirmDuplicate ? '&confirmDuplicate=1' : ''}`,
+          { method: 'PUT', json: form },
+        );
       } else {
         await api(`/api/clients${confirmDuplicate ? '?confirmDuplicate=1' : ''}`, { method: 'POST', json: form });
       }
@@ -345,7 +350,11 @@ export default function ClientsClient({
         )}
         {duplicates.length > 0 && (
           <div className="mb-4">
-            <DuplicateWarning hits={duplicates} onConfirm={() => save(true)} confirmLabel="Add client anyway" />
+            <DuplicateWarning
+              hits={duplicates}
+              onConfirm={() => save(true)}
+              confirmLabel={editing ? 'Save anyway' : 'Add client anyway'}
+            />
           </div>
         )}
 
