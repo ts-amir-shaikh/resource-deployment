@@ -35,9 +35,17 @@ const nextConfig = {
       '/api/skills',
       '/api/skills/:id',
       '/api/skills/resources/:id',
+      // Numeric ids only: /api/clients/export stays in this app (CL-Q4) and
+      // would otherwise match /api/clients/:id.
+      '/api/clients',
+      '/api/clients/:id(\\d+)',
     ];
     return {
-      beforeFiles: migrated.map((source) => ({ source, destination: `${target}${source}` })),
+      beforeFiles: migrated.map((source) => ({
+        source,
+        // A pattern such as (\\d+) belongs to the match, not to the URL sent on.
+        destination: `${target}${source.replace(/\([^)]*\)/g, '')}`,
+      })),
     };
   },
 };
